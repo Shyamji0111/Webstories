@@ -54,7 +54,8 @@ export async function onRequestGet(context) {
       const lastmod = escapeXml(toIsoDate(post.created_at));
       const hiUrl = `${origin}/post/${slug}`;
       const enUrl = `${origin}/post/${slug}?lang=en`;
-      const storyUrl = `${origin}/story/${slug}`;
+      const storyHiUrl = `${origin}/story/${slug}`;
+      const storyEnUrl = `${origin}/story/${slug}?lang=en`;
       const urls = [];
 
       if (post.title_hi) {
@@ -87,12 +88,22 @@ export async function onRequestGet(context) {
   </url>`);
       }
 
-      urls.push(`  <url>
-    <loc>${escapeXml(storyUrl)}</loc>
+      if (post.title_hi) {
+        urls.push(`  <url>
+    <loc>${escapeXml(storyHiUrl)}</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>`);
+      }
+      if (post.title_en) {
+        urls.push(`  <url>
+    <loc>${escapeXml(storyEnUrl)}</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>`);
+      }
 
       return urls;
     }),

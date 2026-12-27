@@ -22,7 +22,6 @@ Pipeline (100% Free on GitHub Actions + Cloudflare D1):
    and 3 FAQ <details> blocks (750+ words SEO HTML), respecting POST_LANGUAGE.
 7. Fetch up to 4 distinct 1200px+ HD images from Wikimedia Commons (Pexels fallback).
 8. Store post + keywords_used in Cloudflare D1 via parameterized REST query.
-9. Ping Google Web Search Indexing API for /post/{slug}, /post/{slug}?lang=en, and /story/{slug}.
 
 All credentials are strictly read from environment variables.
 """
@@ -42,8 +41,6 @@ from typing import Any
 from urllib.parse import quote_plus, urlparse
 
 import requests
-from google.auth.transport.requests import Request as GoogleAuthRequest
-from google.oauth2 import service_account
 
 logging.basicConfig(
     level=logging.INFO,
@@ -91,8 +88,6 @@ GEMINI_ENDPOINT_TEMPLATE = (
 WIKIMEDIA_ENDPOINT = "https://commons.wikimedia.org/w/api.php"
 PEXELS_ENDPOINT = "https://api.pexels.com/v1/search"
 CRICAPI_ENDPOINT = "https://api.cricapi.com/v1/currentMatches"
-GOOGLE_INDEXING_ENDPOINT = "https://indexing.googleapis.com/v3/urlNotifications:publish"
-GOOGLE_INDEXING_SCOPE = "https://www.googleapis.com/auth/indexing"
 
 ALLOWED_HTML_TAGS = {
     "h2",
@@ -999,56 +994,6 @@ def fetch_distinct_hd_images(
 
 
 # ---------------------------------------------------------------------------
-# Step 5: Google Web Search Indexing API
-# ---------------------------------------------------------------------------
-
-
-def ping_google_indexing(
-    indexing_json: str,
-    site_url: str,
-    slug: str,
-    has_hi: bool,
-    has_en: bool,
-) -> None:
-    if not indexing_json or not site_url:
-        logger.info("Skipping Google Indexing API (GOOGLE_INDEXING_JSON or SITE_URL not configured).")
-        return
-
-    base = site_url.rstrip("/")
-    encoded = quote_plus(slug)
-    urls_to_ping: list[str] = []
-    if has_hi:
-        urls_to_ping.append(f"{base}/post/{encoded}")
-    if has_en:
-        urls_to_ping.append(f"{base}/post/{encoded}?lang=en")
-    urls_to_ping.append(f"{base}/story/{encoded}")
-
-    try:
-        creds_info = json.loads(indexing_json)
-        credentials = service_account.Credentials.from_service_account_info(
-            creds_info, scopes=[GOOGLE_INDEXING_SCOPE]
-        )
-        credentials.refresh(GoogleAuthRequest())
-        headers = {
-            "Authorization": f"Bearer {credentials.token}",
-            "Content-Type": "application/json",
-        }
-        for target_url in urls_to_ping:
-            resp = requests.post(
-                GOOGLE_INDEXING_ENDPOINT,
-                headers=headers,
-                json={"url": target_url, "type": "URL_UPDATED"},
-                timeout=REQUEST_TIMEOUT,
-            )
-            if resp.status_code == 200:
-                logger.info("Indexed URL: %s", target_url)
-            else:
-                logger.warning("Indexing API HTTP %s for %s: %s", resp.status_code, target_url, resp.text[:240])
-    except Exception as exc:
-        logger.warning("Google Indexing API error (non-fatal): %s", exc)
-
-
-# ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
 
@@ -1062,8 +1007,6 @@ def main() -> int:
     gemini_model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
     pexels_api_key = os.environ.get("PEXELS_API_KEY", "").strip()
     cricket_api_key = os.environ.get("CRICKET_API_KEY", "").strip()
-    google_indexing_json = os.environ.get("GOOGLE_INDEXING_JSON", "").strip()
-    site_url = os.environ.get("SITE_URL", "").strip()
     post_language = normalize_post_language(os.environ.get("POST_LANGUAGE", "BOTH"))
 
     logger.info(
@@ -1133,13 +1076,6 @@ def main() -> int:
                 slides_en=generated["slides_en"],
                 images=images,
                 keywords_used=keywords_csv,
-            )
-            ping_google_indexing(
-                google_indexing_json,
-                site_url,
-                final_slug,
-                has_hi=bool(generated["title_hi"]),
-                has_en=bool(generated["title_en"]),
             )
             published_count += 1
         except Exception as exc:

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# Replace YOUR_DOMAIN.com with your production Cloudflare Pages domain if required
+Sitemap: https://YOUR_DOMAIN.com/sitemap.xml

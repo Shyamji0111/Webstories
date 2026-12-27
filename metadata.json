@@ -1,0 +1,6 @@
+{
+  "name": "Bharat Pulse AutoEngine",
+  "description": "Production-ready codebase, live preview, and deployment workbench for an automated Hindi/Hinglish news and Google Web Stories site running free on GitHub Actions, Cloudflare Pages, and Cloudflare D1.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

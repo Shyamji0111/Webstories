@@ -1,0 +1,65 @@
+name: Automated News & Web Stories Engine
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      post_language:
+        description: 'Language mode (HINDI, ENGLISH, or BOTH)'
+        required: false
+        default: 'BOTH'
+        type: choice
+        options:
+          - BOTH
+          - HINDI
+          - ENGLISH
+      gemini_model:
+        description: 'Preferred Gemini model (auto-falls back on 429/404)'
+        required: false
+        default: 'gemini-3.5-flash-lite'
+        type: choice
+        options:
+          - gemini-3.5-flash-lite
+          - gemini-3.8-flash
+
+concurrency:
+  group: auto-news-publisher
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Fetch, Generate, Store & Index
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade pip && pip install -r scripts/requirements.txt
+
+      - name: Run automated publisher
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ github.event.inputs.gemini_model || secrets.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          CRICKET_API_KEY: ${{ secrets.CRICKET_API_KEY }}
+          GOOGLE_INDEXING_JSON: ${{ secrets.GOOGLE_INDEXING_JSON }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+          POST_LANGUAGE: ${{ github.event.inputs.post_language || secrets.POST_LANGUAGE || 'BOTH' }}
+        run: python scripts/auto_publisher.py

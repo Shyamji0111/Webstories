@@ -3,6 +3,7 @@
  * Ready for Microsoft Start, Dailyhunt, Flipboard, and standard news aggregators.
  */
 
+const SITE_ORIGIN = "https://webstorie.site";
 const CACHE_CONTROL = "public, max-age=900, s-maxage=900";
 const SITE_NAME = "Bharat Plus Webstorie";
 
@@ -55,7 +56,7 @@ function toRfc822(dateStr) {
 export async function onRequestGet(context) {
   const { env, request } = context;
   const reqUrl = new URL(request.url);
-  const origin = reqUrl.origin;
+  const origin = SITE_ORIGIN;
   const lang = (reqUrl.searchParams.get("lang") || "hi").toLowerCase() === "en" ? "en" : "hi";
 
   const titleColumn = lang === "en" ? "title_en" : "title_hi";

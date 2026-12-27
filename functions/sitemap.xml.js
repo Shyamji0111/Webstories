@@ -4,7 +4,7 @@
  * URLs with <lastmod> and hreflang xhtml:link alternates.
  */
 
-const CACHE_CONTROL = "public, max-age=86400, s-maxage=86400";
+const CACHE_CONTROL = "public, max-age=900, s-maxage=900";
 
 function escapeXml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -27,7 +27,7 @@ export async function onRequestGet(context) {
   const origin = new URL(request.url).origin;
 
   const { results } = await env.DB.prepare(
-    "SELECT slug, title_hi, title_en, created_at FROM posts ORDER BY created_at DESC LIMIT 1000"
+    "SELECT slug, title_hi, title_en, created_at FROM posts ORDER BY created_at DESC LIMIT 12000"
   ).all();
 
   const posts = Array.isArray(results) ? results : [];

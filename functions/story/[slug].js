@@ -8,6 +8,7 @@
  */
 
 const CACHE_CONTROL = "public, max-age=86400, s-maxage=86400";
+const SITE_ORIGIN = "https://webstorie.site";
 const SITE_NAME = "Bharat Plus Webstorie";
 
 function escapeHtml(value) {
@@ -73,7 +74,7 @@ function parseSlides(slidesJson, fallbackTitle) {
 export async function onRequestGet(context) {
   const { params, env, request } = context;
   const reqUrl = new URL(request.url);
-  const origin = reqUrl.origin;
+  const origin = SITE_ORIGIN;
   const slugParam = String(params.slug || "").trim();
   const requestedLang = (reqUrl.searchParams.get("lang") || "hi").toLowerCase() === "en" ? "en" : "hi";
 

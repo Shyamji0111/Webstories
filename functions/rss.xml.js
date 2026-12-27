@@ -3,7 +3,7 @@
  * Ready for Microsoft Start, Dailyhunt, Flipboard, and standard news aggregators.
  */
 
-const CACHE_CONTROL = "public, max-age=86400, s-maxage=86400";
+const CACHE_CONTROL = "public, max-age=900, s-maxage=900";
 const SITE_NAME = "Bharat Plus Webstorie";
 
 function escapeXml(value) {
@@ -58,18 +58,19 @@ export async function onRequestGet(context) {
   const origin = reqUrl.origin;
   const lang = (reqUrl.searchParams.get("lang") || "hi").toLowerCase() === "en" ? "en" : "hi";
 
-  const { results } = await env.DB.prepare(
-    "SELECT slug, category, title_hi, content_hi, title_en, content_en, images_json, created_at FROM posts ORDER BY created_at DESC LIMIT 50"
-  ).all();
+  const titleColumn = lang === "en" ? "title_en" : "title_hi";
+  const contentColumn = lang === "en" ? "content_en" : "content_hi";
+  const sql = "SELECT slug, category, title_hi, content_hi, title_en, content_en, images_json, created_at FROM posts WHERE " + titleColumn + " IS NOT NULL AND " + titleColumn + " != \"\" AND " + contentColumn + " IS NOT NULL AND " + contentColumn + " != \"\" ORDER BY created_at DESC LIMIT 50";
+  const { results } = await env.DB.prepare(sql).all();
 
   const posts = Array.isArray(results) ? results : [];
 
   const itemsXml = posts
     .map((post) => {
       const slug = encodeURIComponent(String(post.slug || ""));
-      const useEn = (lang === "en" && post.title_en) || (!post.title_hi && post.title_en);
+      const useEn = lang === "en";
       const link = `${origin}/post/${slug}${useEn ? "?lang=en" : ""}`;
-      const title = escapeXml((useEn ? post.title_en : post.title_hi) || "News Update");
+      const title = escapeXml(useEn ? post.title_en : post.title_hi);
       const rawContent = useEn ? post.content_en : post.content_hi;
       const description = escapeXml(stripTags(rawContent).slice(0, 280));
       const category = escapeXml(post.category || "News");
@@ -88,8 +89,7 @@ export async function onRequestGet(context) {
       <description>${description}</description>
       ${
         imageUrl
-          ? `<enclosure url="${escapeXml(imageUrl)}" type="image/webp" length="0" />
-      <media:content url="${escapeXml(imageUrl)}" medium="image" type="image/webp" width="1200" height="675" />`
+          ? `<media:content url="${escapeXml(imageUrl)}" medium="image" type="image/webp" width="1200" height="675" />`
           : ""
       }
     </item>`;

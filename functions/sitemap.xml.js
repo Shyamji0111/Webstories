@@ -4,6 +4,7 @@
  * URLs with <lastmod> and hreflang xhtml:link alternates.
  */
 
+const SITE_ORIGIN = "https://webstorie.site";
 const CACHE_CONTROL = "public, max-age=900, s-maxage=900";
 
 function escapeXml(value) {
@@ -24,7 +25,7 @@ function toIsoDate(value) {
 
 export async function onRequestGet(context) {
   const { env, request } = context;
-  const origin = new URL(request.url).origin;
+  const origin = SITE_ORIGIN;
 
   const { results } = await env.DB.prepare(
     "SELECT slug, title_hi, title_en, created_at FROM posts ORDER BY created_at DESC LIMIT 12000"

@@ -20,7 +20,7 @@ Pipeline (100% Free on GitHub Actions + Cloudflare D1):
    [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash"] on HTTP 429 / 404 / 500 / 503,
    weaving extracted keywords into headlines, <h2> subheadings, comparison <table>,
    and 3 FAQ <details> blocks (750+ words SEO HTML), respecting POST_LANGUAGE.
-7. Fetch up to 4 distinct 1200px+ HD images from Wikimedia Commons (Pexels fallback).
+7. Fetch up to 4 distinct 1200px+ HD images from Wikimedia Commons.
 8. Store post + keywords_used in Cloudflare D1 via parameterized REST query.
 
 All credentials are strictly read from environment variables.
@@ -86,7 +86,6 @@ GEMINI_ENDPOINT_TEMPLATE = (
     "{model}:generateContent"
 )
 WIKIMEDIA_ENDPOINT = "https://commons.wikimedia.org/w/api.php"
-PEXELS_ENDPOINT = "https://api.pexels.com/v1/search"
 CRICAPI_ENDPOINT = "https://api.cricapi.com/v1/currentMatches"
 
 ALLOWED_HTML_TAGS = {
@@ -704,7 +703,7 @@ POST_LANGUAGE Mode: {mode}
 
 Return ONLY a single valid JSON object with these EXACT keys:
 - "slug": Short SEO-friendly English lowercase slug with hyphens (ASCII letters/numbers only, max 65 chars).
-- "image_keywords": Array of EXACTLY 3 distinct English photo search queries (2-4 words each, no brand trademarks) suitable for Wikimedia Commons or Pexels.
+- "image_keywords": Array of EXACTLY 3 distinct English photo search queries (2-4 words each, no brand trademarks) suitable for Wikimedia Commons.
 - "title_hi": High-CTR Hindi headline (55-82 chars, factual, includes primary search keyword) or null.
 - "content_hi": 750+ word SEO HTML article in Hindi naturally incorporating the real high-volume search keywords above, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
   MUST include:
@@ -875,7 +874,7 @@ def generate_content_with_gemini(
 
 
 # ---------------------------------------------------------------------------
-# Step 4: Multi-Image Fetcher (Wikimedia Commons 1200px+ -> Pexels Fallback)
+# Step 4: Multi-Image Fetcher (Wikimedia Commons 1200px+)
 # ---------------------------------------------------------------------------
 
 
@@ -928,38 +927,10 @@ def search_wikimedia_images(keyword: str, limit: int = 4) -> list[str]:
     return found
 
 
-def search_pexels_images(keyword: str, pexels_api_key: str, limit: int = 4) -> list[str]:
-    if not pexels_api_key:
-        return []
-    try:
-        resp = requests.get(
-            PEXELS_ENDPOINT,
-            params={"query": keyword, "per_page": max(limit * 2, 6), "orientation": "landscape"},
-            headers={"Authorization": pexels_api_key, "User-Agent": USER_AGENT},
-            timeout=REQUEST_TIMEOUT,
-        )
-        resp.raise_for_status()
-        photos = resp.json().get("photos") or []
-    except Exception as exc:
-        logger.warning("Pexels search error for '%s': %s", keyword, exc)
-        return []
-
-    found: list[str] = []
-    for photo in photos:
-        width = int(photo.get("width") or 0)
-        src = photo.get("src") or {}
-        url = str(src.get("large2x") or src.get("original") or "").strip()
-        if width >= 1200 and is_safe_http_url(url):
-            found.append(url)
-            if len(found) >= limit:
-                break
-    return found
-
 
 def fetch_distinct_hd_images(
     keywords: list[str],
     category: str,
-    pexels_api_key: str,
     max_images: int = 4,
 ) -> list[str]:
     collected: list[str] = []
@@ -977,16 +948,6 @@ def fetch_distinct_hd_images(
             if len(collected) >= max_images:
                 break
 
-    if len(collected) < max_images and pexels_api_key:
-        for kw in queries:
-            if len(collected) >= max_images:
-                break
-            for url in search_pexels_images(kw, pexels_api_key, limit=max_images):
-                if url not in seen:
-                    seen.add(url)
-                    collected.append(url)
-                if len(collected) >= max_images:
-                    break
 
     if not collected:
         raise RuntimeError(f"No 1200px+ HD images found for keywords: {keywords}")
@@ -1005,7 +966,6 @@ def main() -> int:
     cf_api_token = require_env("CF_API_TOKEN")
 
     gemini_model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
-    pexels_api_key = os.environ.get("PEXELS_API_KEY", "").strip()
     cricket_api_key = os.environ.get("CRICKET_API_KEY", "").strip()
     post_language = normalize_post_language(os.environ.get("POST_LANGUAGE", "BOTH"))
 
@@ -1056,7 +1016,7 @@ def main() -> int:
                 high_volume_keywords=keywords_list,
             )
             images = fetch_distinct_hd_images(
-                generated["image_keywords"], item["category"], pexels_api_key, max_images=4
+                generated["image_keywords"], item["category"], max_images=4
             )
             final_slug = ensure_unique_slug(
                 cf_account_id, cf_db_id, cf_api_token, generated["slug"], item["source_hash"]

@@ -1015,9 +1015,16 @@ def main() -> int:
                 news_grounding=kw_bundle["news_grounding"],
                 high_volume_keywords=keywords_list,
             )
-            images = fetch_distinct_hd_images(
-                generated["image_keywords"], item["category"], max_images=4
-            )
+            try:
+                images = fetch_distinct_hd_images(
+                    generated["image_keywords"], item["category"], max_images=4
+                )
+            except Exception as image_exc:
+                # A missing photo must not discard a valid article; the site has a safe fallback.
+                logger.warning("Image lookup unavailable for '%s'; publishing without images: %s",
+                               item["title"], image_exc)
+                images = []
+
             final_slug = ensure_unique_slug(
                 cf_account_id, cf_db_id, cf_api_token, generated["slug"], item["source_hash"]
             )

@@ -199,9 +199,9 @@ def require_env(name: str) -> str:
 
 def extract_json_object(raw_text: str) -> dict[str, Any]:
     """Extract one complete JSON object without guessing or silently corrupting text."""
-    text = (raw_text or "").strip().lstrip("\\ufeff")
-    text = re.sub(r"^```(?:json)?\\s*", "", text, flags=re.IGNORECASE)
-    text = re.sub(r"\\s*```$", "", text).strip()
+    text = (raw_text or "").strip().lstrip("\ufeff")
+    text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```$", "", text).strip()
     decoder = json.JSONDecoder()
     for start, char in enumerate(text):
         if char != "{":
@@ -531,9 +531,9 @@ def post_exists_by_hash(
 
 def normalize_title_for_dedupe(value: str) -> str:
     value = strip_html(value).lower()
-    value = re.sub(r"https?://\\S+", " ", value)
-    value = re.sub(r"[^\\w\\s]", " ", value, flags=re.UNICODE)
-    return re.sub(r"\\s+", " ", value).strip()
+    value = re.sub(r"https?://\S+", " ", value)
+    value = re.sub(r"[^\w\s]", " ", value, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", value).strip()
 
 
 def post_exists_or_similar(account_id: str, database_id: str, api_token: str,

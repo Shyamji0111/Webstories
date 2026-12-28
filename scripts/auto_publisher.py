@@ -29,6 +29,7 @@ All credentials are strictly read from environment variables.
 from __future__ import annotations
 
 import hashlib
+import difflib
 import html
 import json
 import logging
@@ -197,20 +198,21 @@ def require_env(name: str) -> str:
 
 
 def extract_json_object(raw_text: str) -> dict[str, Any]:
-    text = (raw_text or "").strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
-        text = re.sub(r"\s*```$", "", text)
-    try:
-        parsed = json.loads(text)
-    except json.JSONDecodeError:
-        match = re.search(r"\{[\s\S]*\}", text)
-        if not match:
-            raise RuntimeError("Gemini response did not contain a valid JSON object.")
-        parsed = json.loads(match.group(0))
-    if not isinstance(parsed, dict):
-        raise RuntimeError("Gemini JSON payload must be an object.")
-    return parsed
+    """Extract one complete JSON object without guessing or silently corrupting text."""
+    text = (raw_text or "").strip().lstrip("\\ufeff")
+    text = re.sub(r"^```(?:json)?\\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\\s*```$", "", text).strip()
+    decoder = json.JSONDecoder()
+    for start, char in enumerate(text):
+        if char != "{":
+            continue
+        try:
+            parsed, _end = decoder.raw_decode(text[start:])
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            continue
+    raise RuntimeError("Gemini returned malformed JSON after checking the complete response.")
 
 
 # ---------------------------------------------------------------------------
@@ -527,6 +529,37 @@ def post_exists_by_hash(
     )
     return len(rows) > 0
 
+def normalize_title_for_dedupe(value: str) -> str:
+    value = strip_html(value).lower()
+    value = re.sub(r"https?://\\S+", " ", value)
+    value = re.sub(r"[^\\w\\s]", " ", value, flags=re.UNICODE)
+    return re.sub(r"\\s+", " ", value).strip()
+
+
+def post_exists_or_similar(account_id: str, database_id: str, api_token: str,
+                           item: dict[str, str]) -> bool:
+    """Block exact and near-duplicate stories, including rewritten RSS headlines."""
+    if post_exists_by_hash(account_id, database_id, api_token, item["source_hash"]):
+        return True
+    rows = d1_query(account_id, database_id, api_token,
+        "SELECT title_hi, title_en FROM posts ORDER BY created_at DESC LIMIT 500;")
+    candidate = normalize_title_for_dedupe(item.get("title", ""))
+    tokens = set(candidate.split())
+    if len(tokens) < 3:
+        return False
+    for row in rows:
+        for raw in (row.get("title_hi"), row.get("title_en")):
+            existing = normalize_title_for_dedupe(str(raw or ""))
+            if not existing:
+                continue
+            other = set(existing.split())
+            overlap = len(tokens & other) / max(1, len(tokens | other))
+            ratio = difflib.SequenceMatcher(None, candidate, existing).ratio()
+            if ratio >= 0.86 or (overlap >= 0.72 and min(len(tokens), len(other)) >= 4):
+                logger.info("Skipping near-duplicate topic: %s", item.get("title", "")[:100])
+                return True
+    return False
+
 
 def ensure_unique_slug(
     account_id: str,
@@ -602,7 +635,7 @@ def pick_targets_for_run(
     selected: list[dict[str, str]] = []
 
     for item in cricket_items:
-        if not post_exists_by_hash(account_id, database_id, api_token, item["source_hash"]):
+        if not post_exists_or_similar(account_id, database_id, api_token, item):
             selected.append(item)
             break
 
@@ -825,8 +858,22 @@ def generate_content_with_gemini(
             "maxOutputTokens": 8192,
         },
     }
-    raw_text, _used_model = call_gemini_with_fallback(gemini_api_key, payload, preferred_model)
-    parsed = extract_json_object(raw_text)
+    parsed: dict[str, Any] | None = None
+    last_json_error = ""
+    for attempt in range(1, 4):
+        try:
+            raw_text, _used_model = call_gemini_with_fallback(gemini_api_key, payload, preferred_model)
+            parsed = extract_json_object(raw_text)
+            break
+        except Exception as exc:
+            last_json_error = str(exc)
+            logger.warning("Gemini JSON attempt %d/3 failed: %s", attempt, last_json_error)
+            if attempt < 3:
+                retry_prompt = prompt + "\\n\\nRETRY: Return exactly one valid JSON object. Escape double quotes inside strings. No markdown fences or commentary."
+                payload = {**payload, "contents": [{"parts": [{"text": retry_prompt}]}]}
+                time.sleep(2)
+    if parsed is None:
+        raise RuntimeError(f"Gemini JSON failed after 3 attempts: {last_json_error}")
 
     mode = normalize_post_language(post_language)
     raw_keywords = parsed.get("image_keywords")
@@ -860,6 +907,15 @@ def generate_content_with_gemini(
         raise RuntimeError("Gemini omitted required Hindi title/content.")
     if mode in {"ENGLISH", "BOTH"} and not (title_en and content_en):
         raise RuntimeError("Gemini omitted required English title/content.")
+
+    for lang_name, article in (("Hindi", content_hi), ("English", content_en)):
+        if article is None:
+            continue
+        word_count = len(strip_html(article).split())
+        if word_count < 300 or article.count("<h2>") < 2 or "<p>" not in article:
+            raise RuntimeError(f"Generated {lang_name} article failed quality checks (words={word_count}).")
+        if article.count("<details>") < 3 or "<table>" not in article:
+            raise RuntimeError(f"Generated {lang_name} article is missing FAQ/table structure.")
 
     return {
         "slug": slugify(str(parsed.get("slug") or item["title"])),

@@ -101,22 +101,22 @@ export function LegalPage({ page, onBack }: LegalPageProps) {
               <div className="bg-stone-50 border border-stone-200 rounded-lg p-4">
                 <h2 className="font-bold text-stone-900 text-sm mb-1">Editorial Desk</h2>
                 <p className="text-xs text-stone-500 mb-2">News tips &amp; corrections</p>
-                <a href="mailto:editor@your-domain.com" className="text-xs font-semibold text-red-700 hover:underline break-all">
-                  editor@your-domain.com
+                <a href="mailto:editor@webstorie.site" className="text-xs font-semibold text-red-700 hover:underline break-all">
+                  editor@webstorie.site
                 </a>
               </div>
               <div className="bg-stone-50 border border-stone-200 rounded-lg p-4">
                 <h2 className="font-bold text-stone-900 text-sm mb-1">Privacy &amp; Copyright</h2>
                 <p className="text-xs text-stone-500 mb-2">DMCA &amp; image credit</p>
-                <a href="mailto:legal@your-domain.com" className="text-xs font-semibold text-red-700 hover:underline break-all">
-                  legal@your-domain.com
+                <a href="mailto:legal@webstorie.site" className="text-xs font-semibold text-red-700 hover:underline break-all">
+                  legal@webstorie.site
                 </a>
               </div>
               <div className="bg-stone-50 border border-stone-200 rounded-lg p-4">
                 <h2 className="font-bold text-stone-900 text-sm mb-1">Partnerships</h2>
                 <p className="text-xs text-stone-500 mb-2">Advertising &amp; syndication</p>
-                <a href="mailto:desk@your-domain.com" className="text-xs font-semibold text-red-700 hover:underline break-all">
-                  desk@your-domain.com
+                <a href="mailto:contact@webstorie.site" className="text-xs font-semibold text-red-700 hover:underline break-all">
+                  contact@webstorie.site
                 </a>
               </div>
             </div>

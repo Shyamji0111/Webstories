@@ -75,7 +75,7 @@ function parseImagesJson(imagesJson) {
 function buildWsrvUrl(rawUrl, width, height) {
   const clean = safeImageUrl(rawUrl);
   if (!clean) return "";
-  return `https://wsrv.nl/?url=${encodeURIComponent(clean)}&w=${width}&h=${height}&fit=cover&a=attention&output=webp&q=80`;
+  return `https://wsrv.nl/?url=${encodeURIComponent(clean)}&w=${width}&h=${height}&fit=cover&a=attention&output=webp`;
 }
 
 function stripTagsToText(html) {

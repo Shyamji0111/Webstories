@@ -79,12 +79,8 @@ RSS_FEEDS: list[tuple[str, str]] = [
     ("Tech", "https://www.gadgets360.com/rss/feeds"),
 ]
 
-DEFAULT_GEMINI_MODEL = "gemini-helium"
-FALLBACK_GEMINI_MODELS: list[str] = [
-    "gemini-4-neon",
-    "gemini-3.8-flash",
-    "gemini-3.5-flash-lite",
-]
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+FALLBACK_GEMINI_MODELS: list[str] = []
 GEMINI_ENDPOINT_TEMPLATE = (
     "https://generativelanguage.googleapis.com/v1beta/models/"
     "{model}:generateContent"
@@ -856,15 +852,16 @@ def generate_content_with_gemini(
     }
     parsed: dict[str, Any] | None = None
     last_json_error = ""
-    for attempt in range(1, 3):
+    for attempt in range(1, 4):
         try:
             raw_text, _used_model = call_gemini_with_fallback(gemini_api_key, payload, preferred_model)
             parsed = extract_json_object(raw_text)
             break
         except (RuntimeError, json.JSONDecodeError) as exc:
             last_json_error = str(exc)
-            logger.warning("Gemini JSON attempt %d/2 failed: %s", attempt, last_json_error)
-            if attempt < 2:
+            logger.warning("Gemini JSON attempt %d/3 failed: %s", attempt, last_json_error)
+            if attempt < 3:
+                time.sleep(min(10 * attempt, 30))
                 retry_prompt = (
                     prompt
                     + "\n\nReturn exactly one complete valid JSON object. "
@@ -873,7 +870,7 @@ def generate_content_with_gemini(
                 payload = {**payload, "contents": [{"parts": [{"text": retry_prompt}]}]}
                 time.sleep(2)
     if parsed is None:
-        raise RuntimeError(f"Gemini JSON failed after 3 attempts: {last_json_error}")
+        raise RuntimeError(f"Gemini 3.5 Flash Lite JSON failed after 3 attempts: {last_json_error}")
 
     mode = normalize_post_language(post_language)
     raw_keywords = parsed.get("image_keywords")

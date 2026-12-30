@@ -363,7 +363,6 @@ export default function App() {
             allPosts={DEMO_POSTS}
             onToggleLang={() => setLang((prev) => toggleSiteLanguage(prev))}
             onBack={() => openHome('All')}
-            onOpenStory={(p) => setActiveStory(p)}
             onOpenArticle={openArticle}
           />
         )}

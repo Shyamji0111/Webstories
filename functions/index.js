@@ -35,15 +35,16 @@ function safeImageUrl(rawUrl) {
 function parseImagesJson(imagesJson) {
   try {
     const parsed = JSON.parse(String(imagesJson || "[]"));
-    if (Array.isArray(parsed)) {
-      return parsed.map((item) => { const value = String(item || "").trim(); if (/^\/image\/[0-9]+$/.test(value)) return value; return safeImageUrl(value); }).filter(Boolean);
-    }
+    const selected = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.article) ? parsed.article : []);
+    return selected.map((item) => {
+      const value = String(item || "").trim();
+      if (/^\\/image\\/[0-9]+$/.test(value)) return value;
+      return safeImageUrl(value);
+    }).filter(Boolean);
   } catch {
-    // ignore malformed JSON
+    return [];
   }
-  return [];
 }
-
 function formatDate(dateStr) {
   if (!dateStr) return "";
   const iso = String(dateStr).replace(" ", "T") + (String(dateStr).includes("Z") ? "" : "Z");

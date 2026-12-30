@@ -36,13 +36,16 @@ function safeImageUrl(rawUrl) {
 function parseImagesJson(imagesJson) {
   try {
     const parsed = JSON.parse(String(imagesJson || "[]"));
-    if (Array.isArray(parsed)) return parsed.map((item) => { const value = String(item || "").trim(); if (/^\/image\/[0-9]+$/.test(value)) return value; return safeImageUrl(value); }).filter(Boolean);
+    const selected = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.story) ? parsed.story : []);
+    return selected.map((item) => {
+      const value = String(item || "").trim();
+      if (/^\\/image\\/[0-9]+$/.test(value)) return value;
+      return safeImageUrl(value);
+    }).filter(Boolean);
   } catch {
-    // ignore malformed JSON
+    return [];
   }
-  return [];
 }
-
 function parseSlides(slidesJson, fallbackTitle) {
   let list = [];
   try {

@@ -70,14 +70,13 @@ function parseImagesJson(imagesJson) {
     const selected = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.article) ? parsed.article : []);
     return selected.map((item) => {
       const value = String(item || "").trim();
-      if (/^\\/image\\/[0-9]+$/.test(value)) return value;
+      if (value.startsWith("/image/") && /^[0-9]+$/.test(value.slice(7))) return value;
       return safeImageUrl(value);
     }).filter(Boolean);
   } catch {
     return [];
   }
-}
-function stripTagsToText(html) {
+}function stripTagsToText(html) {
   return String(html || "")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")

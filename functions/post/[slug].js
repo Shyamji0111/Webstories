@@ -53,8 +53,10 @@ function safeJsonLd(obj) {
 }
 
 function safeImageUrl(rawUrl) {
+  const value = String(rawUrl || "").trim();
+  if (value.startsWith("/image/") && /^\\/image\\/[0-9]+$/.test(value)) return value;
   try {
-    const parsed = new URL(String(rawUrl || "").trim());
+    const parsed = new URL(value);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
     return parsed.toString();
   } catch {

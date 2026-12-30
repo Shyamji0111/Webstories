@@ -11,6 +11,7 @@ import {
 import { ArticleView } from './components/ArticleView';
 import { WebStoryModal } from './components/WebStoryModal';
 import { LegalPage, type LegalPageKey } from './components/LegalPage';
+import { AdBanner } from './components/AdBanner';
 
 type ActiveRoute =
   | { view: 'home' }
@@ -152,14 +153,7 @@ export default function App() {
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-7 sm:py-9">
         {route.view === 'home' && (
           <div className="space-y-10">
-            <aside
-              aria-label="Advertisement"
-              className="rounded-lg border border-dashed border-stone-300 bg-stone-100 min-h-[76px] flex items-center justify-center"
-            >
-              <span className="text-[11px] tracking-[0.08em] uppercase text-stone-500">
-                Advertisement
-              </span>
-            </aside>
+            <AdBanner />
 
             <section aria-label="Featured story">
               <div className="flex items-end justify-between gap-4 mb-6 pb-4 border-b border-stone-200">

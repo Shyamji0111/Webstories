@@ -1,6 +1,7 @@
 import { ArrowLeft, Globe, Play } from 'lucide-react';
 import type { DemoPost } from '../data/samplePosts';
 import { formatIndianDate, getRelatedPosts, type SiteLang } from '../utils/news';
+import { AdBanner } from './AdBanner';
 
 interface ArticleViewProps {
   post: DemoPost;
@@ -72,15 +73,9 @@ export function ArticleView({
           />
         </figure>
 
-        {/* AdSense-ready placement slot */}
-        <aside
-          aria-label="Advertisement"
-          className="mt-6 rounded-lg border border-dashed border-stone-300 bg-stone-100 min-h-[84px] flex items-center justify-center"
-        >
-          <span className="text-[11px] tracking-[0.08em] uppercase text-stone-500">
-            Advertisement
-          </span>
-        </aside>
+        <div className="mt-6">
+          <AdBanner />
+        </div>
 
         <div className="mt-6 rounded-xl bg-stone-900 text-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>

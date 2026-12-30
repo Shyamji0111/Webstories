@@ -83,8 +83,7 @@ export function ArticleView({
                 : 'Swipe through all 8 highlights in Google Web Story format.'}
             </p>
           </div>
-          <button
-            type="button"
+          <a
             href="https://asiafilm.org/4/3d8336fe1055fc4481423ac91728d06a"
             target="_blank"
             rel="sponsored noopener noreferrer"
@@ -94,7 +93,7 @@ export function ArticleView({
             <span>
               {lang === 'hi' ? '8-स्लाइड वेब स्टोरी देखें' : 'View 8-Slide Web Story'}
             </span>
-          </button>
+          </a>
         </div>
 
         <div className="mt-8 bg-white border border-stone-200 rounded-xl p-6 sm:p-9 space-y-6 text-[17px] leading-[1.82] text-stone-800">

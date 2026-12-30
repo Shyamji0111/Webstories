@@ -2,7 +2,7 @@
  * AMP Web Story route (/story/[slug])
  * - 100% valid AMP HTML (<html ⚡ lang="...">)
  * - Dual-language support (?lang=hi | ?lang=en)
- * - Rotates through multiple HD images in images_json cropped to 720x1280 via wsrv.nl
+ * - Rotates through multiple HD images in images_json cropped to 720x1280 via Cloudflare D1
  * - Supports <amp-story-auto-ads> (configure your AdSense/Ad Manager slot via env or inline JSON)
  * - Bottom gradient scrim text overlays & <amp-story-page-outlink> on slide 8
  */
@@ -34,17 +34,11 @@ function safeImageUrl(rawUrl) {
 function parseImagesJson(imagesJson) {
   try {
     const parsed = JSON.parse(String(imagesJson || "[]"));
-    if (Array.isArray(parsed)) return parsed.map(safeImageUrl).filter(Boolean);
+    if (Array.isArray(parsed)) return parsed.map((item) => { const value = String(item || "").trim(); if (/^\/image\/[0-9]+$/.test(value)) return value; return safeImageUrl(value); }).filter(Boolean);
   } catch {
     // ignore malformed JSON
   }
   return [];
-}
-
-function buildVerticalWsrvUrl(rawUrl) {
-  const clean = safeImageUrl(rawUrl);
-  if (!clean) return "";
-  return `https://wsrv.nl/?url=${encodeURIComponent(clean)}&w=720&h=1280&fit=cover&a=attention&output=webp`;
 }
 
 function parseSlides(slidesJson, fallbackTitle) {
@@ -119,10 +113,8 @@ export async function onRequestGet(context) {
   const storyCanonical = `${origin}/story/${encodedSlug}${suffix}`;
   const articleUrl = `${origin}/post/${encodedSlug}${suffix}`;
 
-  const posterPortrait = images.length ? buildVerticalWsrvUrl(images[0]) : "";
-  const publisherLogo = images.length
-    ? `https://wsrv.nl/?url=${encodeURIComponent(images[0])}&w=96&h=96&fit=cover&output=webp`
-    : `${origin}/favicon.ico`;
+  const posterPortrait = images.length ? images[0] : "";
+  const publisherLogo = `${origin}/favicon.ico`;
 
   // Optional AdSense auto-ads client/slot injected purely from Cloudflare env vars
   const adClient = env && env.ADSENSE_CLIENT ? String(env.ADSENSE_CLIENT).trim() : "";
@@ -148,7 +140,7 @@ export async function onRequestGet(context) {
       const pageNum = index + 1;
       const isLast = pageNum === 8;
       const rawImg = images.length ? images[index % images.length] : "";
-      const imgSrc = rawImg ? buildVerticalWsrvUrl(rawImg) : "";
+      const imgSrc = rawImg ? rawImg : "";
       const heading = escapeHtml(slide.heading);
       const caption = escapeHtml(slide.caption);
 

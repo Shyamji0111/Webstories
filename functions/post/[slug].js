@@ -3,7 +3,7 @@
  * - Dual-language support (?lang=hi | ?lang=en) with 1-click toggle & hreflang tags
  * - NewsArticle + FAQPage JSON-LD structured data (auto-extracted from <details> FAQs)
  * - max-image-preview:large for Google Discover
- * - 1200x675 wsrv.nl WebP hero image
+ * - 1200x675 Cloudflare D1 WebP hero image
  * - Allowlist HTML sanitizer preserving h2/h3/table/ul/details/summary safely
  * - AdSense slots (<!-- ADSENSE_SLOT -->) & D1 Related Stories internal links
  */
@@ -65,17 +65,11 @@ function safeImageUrl(rawUrl) {
 function parseImagesJson(imagesJson) {
   try {
     const parsed = JSON.parse(String(imagesJson || "[]"));
-    if (Array.isArray(parsed)) return parsed.map(safeImageUrl).filter(Boolean);
+    if (Array.isArray(parsed)) return parsed.map((item) => { const value = String(item || "").trim(); if (/^\/image\/[0-9]+$/.test(value)) return value; return safeImageUrl(value); }).filter(Boolean);
   } catch {
     // ignore malformed JSON
   }
   return [];
-}
-
-function buildWsrvUrl(rawUrl, width, height) {
-  const clean = safeImageUrl(rawUrl);
-  if (!clean) return "";
-  return `https://wsrv.nl/?url=${encodeURIComponent(clean)}&w=${width}&h=${height}&fit=cover&a=attention&output=webp`;
 }
 
 function stripTagsToText(html) {
@@ -218,7 +212,7 @@ export async function onRequestGet(context) {
     .map((k) => k.trim())
     .filter(Boolean)
     .slice(0, 15);
-  const heroUrl = images.length ? buildWsrvUrl(images[0], 1200, 675) : "";
+  const heroUrl = images.length ? images[0] : "";
 
   const hiUrl = `${origin}/post/${encodedSlug}`;
   const enUrl = `${origin}/post/${encodedSlug}?lang=en`;
@@ -255,7 +249,7 @@ export async function onRequestGet(context) {
           );
           const rSuffix = activeLang === "en" && rel.title_en ? "?lang=en" : "";
           const rImgs = parseImagesJson(rel.images_json);
-          const rThumb = rImgs.length ? buildWsrvUrl(rImgs[0], 640, 360) : "";
+          const rThumb = rImgs.length ? rImgs[0] : "";
           return `
         <article class="rel-card">
           ${
@@ -279,7 +273,7 @@ export async function onRequestGet(context) {
     mainEntityOfPage: { "@type": "WebPage", "@id": canonicalUrl },
     headline: title,
     description: plainSummary,
-    image: images.slice(0, 4).map((u) => buildWsrvUrl(u, 1200, 675)).filter(Boolean),
+    image: images.slice(0, 4),
     datePublished: isoDate,
     dateModified: isoDate,
     articleSection: category,

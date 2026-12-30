@@ -28,8 +28,10 @@ export function AdBanner() {
     };
 
     const script = document.createElement('script');
+    // Keep this attribute before the type attribute, as Adsterra recommends for Cloudflare.
+    script.setAttribute('data-cfasync', 'false');
+    script.setAttribute('type', 'text/javascript');
     script.async = true;
-    script.dataset.cfasync = 'false';
     script.src = 'https://bauval.org/22/d9bf1d40050746ee138da2aeb9a38890';
     adSlot.appendChild(script);
 

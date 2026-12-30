@@ -39,14 +39,13 @@ function parseImagesJson(imagesJson) {
     const selected = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.story) ? parsed.story : []);
     return selected.map((item) => {
       const value = String(item || "").trim();
-      if (/^\\/image\\/[0-9]+$/.test(value)) return value;
+      if (value.startsWith("/image/") && /^[0-9]+$/.test(value.slice(7))) return value;
       return safeImageUrl(value);
     }).filter(Boolean);
   } catch {
     return [];
   }
-}
-function parseSlides(slidesJson, fallbackTitle) {
+}function parseSlides(slidesJson, fallbackTitle) {
   let list = [];
   try {
     const parsed = JSON.parse(String(slidesJson || "[]"));

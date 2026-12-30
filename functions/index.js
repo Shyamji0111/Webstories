@@ -2,7 +2,7 @@
  * Homepage route (/)
  * - Dual-language support (?lang=hi | ?lang=en) with 1-click toggle and hreflang tags
  * - Category filter tabs (All, Cricket, Automobile, Tech) via parameterized D1 queries
- * - wsrv.nl smart-cropped WebP thumbnails (1200x675)
+ * - Cloudflare D1 smart-cropped WebP thumbnails (1200x675)
  * - AdSense-ready header & in-feed ad slots
  * - 24h edge cache (Cache-Control: public, max-age=86400, s-maxage=86400)
  */
@@ -36,18 +36,12 @@ function parseImagesJson(imagesJson) {
   try {
     const parsed = JSON.parse(String(imagesJson || "[]"));
     if (Array.isArray(parsed)) {
-      return parsed.map(safeImageUrl).filter(Boolean);
+      return parsed.map((item) => { const value = String(item || "").trim(); if (/^\/image\/[0-9]+$/.test(value)) return value; return safeImageUrl(value); }).filter(Boolean);
     }
   } catch {
     // ignore malformed JSON
   }
   return [];
-}
-
-function buildWsrvUrl(rawUrl, width, height) {
-  const clean = safeImageUrl(rawUrl);
-  if (!clean) return "";
-  return `https://wsrv.nl/?url=${encodeURIComponent(clean)}&w=${width}&h=${height}&fit=cover&a=attention&output=webp`;
 }
 
 function formatDate(dateStr) {
@@ -128,7 +122,7 @@ export async function onRequestGet(context) {
     const catLabel = escapeHtml(post.category || "News");
     const dateLabel = escapeHtml(formatDate(post.created_at));
     const images = parseImagesJson(post.images_json);
-    const thumbUrl = images.length ? buildWsrvUrl(images[0], 1200, 675) : "";
+    const thumbUrl = images.length ? images[0] : "";
     const loading = index < 3 ? "eager" : "lazy";
     const fetchPriority = index === 0 ? ' fetchpriority="high"' : "";
 

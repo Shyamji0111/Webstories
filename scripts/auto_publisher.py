@@ -20,7 +20,7 @@ Pipeline (100% Free on GitHub Actions + Cloudflare D1):
    [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash"] on HTTP 429 / 404 / 500 / 503,
    weaving extracted keywords into headlines, <h2> subheadings, comparison <table>,
    and 3 FAQ <details> blocks (750+ words SEO HTML), respecting POST_LANGUAGE.
-7. Fetch up to 4 distinct 1200px+ HD images from Wikimedia Commons.
+7. Generate an editorial image with Cloudflare Workers AI and optimize it with Pillow.
 8. Store post + keywords_used in Cloudflare D1 via parameterized REST query.
 
 All credentials are strictly read from environment variables.
@@ -28,7 +28,9 @@ All credentials are strictly read from environment variables.
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import io
 import html
 import json
 import logging
@@ -41,6 +43,7 @@ from typing import Any
 from urllib.parse import quote_plus, urlparse
 
 import requests
+from PIL import Image, ImageDraw, ImageFont
 
 logging.basicConfig(
     level=logging.INFO,
@@ -85,7 +88,7 @@ GEMINI_ENDPOINT_TEMPLATE = (
     "https://generativelanguage.googleapis.com/v1beta/models/"
     "{model}:generateContent"
 )
-WIKIMEDIA_ENDPOINT = "https://commons.wikimedia.org/w/api.php"
+CF_AI_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 CRICAPI_ENDPOINT = "https://api.cricapi.com/v1/currentMatches"
 
 ALLOWED_HTML_TAGS = {
@@ -563,7 +566,7 @@ def insert_post_to_d1(
     title_en: str | None,
     content_en: str | None,
     slides_en: list[dict[str, str]] | None,
-    images: list[str],
+    image: dict[str, Any] | None,
     keywords_used: str,
 ) -> None:
     sql = """
@@ -574,22 +577,32 @@ def insert_post_to_d1(
             images_json, keywords_used
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     """
-    params = [
-        source_hash,
-        slug,
-        category,
-        title_hi,
-        content_hi,
+    params = [source_hash, slug, category, title_hi, content_hi,
         json.dumps(slides_hi, ensure_ascii=False) if slides_hi else None,
-        title_en,
-        content_en,
+        title_en, content_en,
         json.dumps(slides_en, ensure_ascii=False) if slides_en else None,
-        json.dumps(images, ensure_ascii=False),
-        keywords_used[:1000] if keywords_used else None,
-    ]
+        "[]", keywords_used[:1000] if keywords_used else None]
     d1_query(account_id, database_id, api_token, sql, params)
-    logger.info("Saved post '%s' (%s) with keywords to Cloudflare D1", slug, category)
-
+    rows = d1_query(account_id, database_id, api_token,
+        "SELECT id FROM posts WHERE source_hash = ? LIMIT 1;", [source_hash])
+    if rows and image:
+        post_id = int(rows[0]["id"])
+        blob_hex = image["data"].hex()
+        alt = str(image.get("alt") or title_hi or title_en or category).replace("'", "''")[:300]
+        prompt = str(image.get("prompt") or "").replace("'", "''")[:1000]
+        insert_image_sql = (
+            "INSERT INTO images (post_id, image_data, mime_type, image_size, width, height, alt_text, image_prompt, image_source) "
+            f"VALUES ({post_id}, X\'{blob_hex}\', \'image/webp\', {len(image[\"data\"])}, {image[\"width\"]}, {image[\"height\"]}, \'{alt}\', \'{prompt}\', \'workers_ai\');"
+        )
+        d1_query(account_id, database_id, api_token, insert_image_sql)
+        image_rows = d1_query(account_id, database_id, api_token,
+            "SELECT id FROM images WHERE post_id = ? ORDER BY id DESC LIMIT 1;", [post_id])
+        if image_rows:
+            image_url = "/image/" + str(image_rows[0]["id"])
+            d1_query(account_id, database_id, api_token,
+                "UPDATE posts SET images_json = ? WHERE id = ?;",
+                [json.dumps([image_url]), post_id])
+    logger.info("Saved post %s (%s) and generated image to D1", slug, category)
 
 def pick_targets_for_run(
     account_id: str,
@@ -704,7 +717,7 @@ POST_LANGUAGE Mode: {mode}
 
 Return ONLY a single valid JSON object with these EXACT keys:
 - "slug": Short SEO-friendly English lowercase slug with hyphens (ASCII letters/numbers only, max 65 chars).
-- "image_keywords": Array of EXACTLY 3 distinct English photo search queries (2-4 words each, no brand trademarks) suitable for Wikimedia Commons.
+- "image_keywords": Array of EXACTLY 3 distinct English photo search queries (2-4 words each, no brand trademarks) suitable for an AI-generated editorial illustration.
 - "title_hi": High-CTR Hindi headline (55-82 chars, factual, includes primary search keyword) or null.
 - "content_hi": 750+ word SEO HTML article in Hindi naturally incorporating the real high-volume search keywords above, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
   MUST include:
@@ -893,87 +906,69 @@ def generate_content_with_gemini(
 
 
 # ---------------------------------------------------------------------------
-# Step 4: Multi-Image Fetcher (Wikimedia Commons 1200px+)
-# ---------------------------------------------------------------------------
+# Step 4: Cloudflare Workers AI image generation + Pillow optimization
 
-
-def search_wikimedia_images(keyword: str, limit: int = 4) -> list[str]:
-    params = {
-        "action": "query",
-        "generator": "search",
-        "gsrnamespace": "6",
-        "gsrlimit": "12",
-        "gsrsearch": f"{keyword} filetype:bitmap",
-        "prop": "imageinfo",
-        "iiprop": "url|size|mime",
-        "format": "json",
-    }
+def _fallback_image(title: str, category: str, prompt: str) -> Image.Image:
+    image = Image.new("RGB", (960, 540), (18, 30, 48))
+    draw = ImageDraw.Draw(image)
     try:
-        resp = requests.get(
-            WIKIMEDIA_ENDPOINT,
-            params=params,
-            headers={"User-Agent": USER_AGENT},
-            timeout=REQUEST_TIMEOUT,
-        )
-        resp.raise_for_status()
-        pages = resp.json().get("query", {}).get("pages") or {}
+        font = ImageFont.truetype("DejaVuSans-Bold.ttf", 42)
+        small = ImageFont.truetype("DejaVuSans.ttf", 24)
+    except OSError:
+        font, small = ImageFont.load_default(), ImageFont.load_default()
+    draw.rounded_rectangle((38, 38, 922, 502), radius=28, fill=(28, 49, 72), outline=(80, 160, 190), width=3)
+    draw.text((72, 88), category.upper()[:32], font=small, fill=(105, 220, 220))
+    words = (title or category).split()
+    lines, line = [], ""
+    for word in words:
+        candidate = (line + " " + word).strip()
+        if draw.textbbox((0, 0), candidate, font=font)[2] > 790 and line:
+            lines.append(line); line = word
+        else:
+            line = candidate
+    if line: lines.append(line)
+    y = 190
+    for item in lines[:4]:
+        draw.text((72, y), item[:58], font=font, fill=(255, 255, 255)); y += 62
+    draw.text((72, 440), "BHARAT PLUS WEBSTORIE", font=small, fill=(170, 190, 210))
+    return image
+
+def generate_workers_ai_image(account_id: str, api_token: str, title: str, category: str, image_prompt: str) -> dict[str, Any]:
+    prompt = (image_prompt or f"Editorial news illustration about {title}, category {category}").strip()
+    prompt = "Create a premium realistic editorial news photograph, no text, no watermark. " + prompt
+    endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CF_AI_MODEL}"
+    headers = {"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}
+    picture = None
+    try:
+        response = requests.post(endpoint, headers=headers, json={"prompt": prompt}, timeout=120)
+        response.raise_for_status()
+        payload = response.json()
+        encoded = (payload.get("result") or {}).get("image")
+        if encoded:
+            picture = Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGB")
     except Exception as exc:
-        logger.warning("Wikimedia search error for '%s': %s", keyword, exc)
-        return []
-
-    found: list[str] = []
-    for page in pages.values():
-        info_list = page.get("imageinfo") or []
-        if not info_list:
-            continue
-        info = info_list[0]
-        url = str(info.get("url") or "").strip()
-        mime = str(info.get("mime") or "").lower()
-        width = int(info.get("width") or 0)
-        height = int(info.get("height") or 0)
-        if not is_safe_http_url(url):
-            continue
-        if mime not in {"image/jpeg", "image/png", "image/webp"}:
-            continue
-        if width < 1200 or height < 675:
-            continue
-        lowered = url.lower()
-        if any(bad in lowered for bad in ("logo", "icon", "flag", "map", "diagram", "svg")):
-            continue
-        found.append(url)
-        if len(found) >= limit:
+        logger.warning("Workers AI image generation failed; using Pillow fallback: %s", exc)
+    if picture is None:
+        picture = _fallback_image(title, category, prompt)
+    picture.thumbnail((1200, 675), Image.Resampling.LANCZOS)
+    if picture.size != (1200, 675):
+        canvas = Image.new("RGB", (1200, 675), (15, 23, 42))
+        x = (1200 - picture.width) // 2; y = (675 - picture.height) // 2
+        canvas.paste(picture, (x, y)); picture = canvas
+    output = io.BytesIO()
+    quality = 82
+    while True:
+        output.seek(0); output.truncate(0)
+        picture.save(output, format="WEBP", quality=quality, method=6)
+        if output.tell() <= 100 * 1024 or quality <= 28:
             break
-    return found
+        quality -= 9
+    data = output.getvalue()
+    if len(data) > 100 * 1024:
+        picture.thumbnail((900, 506), Image.Resampling.LANCZOS)
+        output = io.BytesIO(); picture.save(output, format="WEBP", quality=26, method=6); data = output.getvalue()
+    return {"data": data, "width": picture.width, "height": picture.height, "alt": title, "prompt": prompt}
 
-
-
-def fetch_distinct_hd_images(
-    keywords: list[str],
-    category: str,
-    max_images: int = 4,
-) -> list[str]:
-    collected: list[str] = []
-    seen: set[str] = set()
-
-    queries = list(keywords) + [f"{category} stadium india" if category == "Cricket" else f"{category} modern india"]
-
-    for kw in queries:
-        if len(collected) >= max_images:
-            break
-        for url in search_wikimedia_images(kw, limit=max_images):
-            if url not in seen:
-                seen.add(url)
-                collected.append(url)
-            if len(collected) >= max_images:
-                break
-
-
-    if not collected:
-        raise RuntimeError(f"No 1200px+ HD images found for keywords: {keywords}")
-    return collected[:max_images]
-
-
-# ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
 
@@ -1034,8 +1029,9 @@ def main() -> int:
                 news_grounding=kw_bundle["news_grounding"],
                 high_volume_keywords=keywords_list,
             )
-            images = fetch_distinct_hd_images(
-                generated["image_keywords"], item["category"], max_images=4
+            image = generate_workers_ai_image(
+                cf_account_id, cf_api_token, generated["title_hi"] or generated["title_en"] or item["title"],
+                item["category"], "; ".join(generated["image_keywords"])
             )
             final_slug = ensure_unique_slug(
                 cf_account_id, cf_db_id, cf_api_token, generated["slug"], item["source_hash"]
@@ -1053,7 +1049,7 @@ def main() -> int:
                 title_en=generated["title_en"],
                 content_en=generated["content_en"],
                 slides_en=generated["slides_en"],
-                images=images,
+                image=image,
                 keywords_used=keywords_csv,
             )
             published_count += 1

@@ -566,7 +566,7 @@ def insert_post_to_d1(
     title_en: str | None,
     content_en: str | None,
     slides_en: list[dict[str, str]] | None,
-    images: list[dict[str, Any]],
+    image: dict[str, Any],
     keywords_used: str,
 ) -> None:
     sql = """
@@ -581,35 +581,31 @@ def insert_post_to_d1(
         json.dumps(slides_hi, ensure_ascii=False) if slides_hi else None,
         title_en, content_en,
         json.dumps(slides_en, ensure_ascii=False) if slides_en else None,
-        "{}", keywords_used[:1000] if keywords_used else None]
+        "[]", keywords_used[:1000] if keywords_used else None]
     d1_query(account_id, database_id, api_token, sql, params)
     rows = d1_query(account_id, database_id, api_token,
         "SELECT id FROM posts WHERE source_hash = ? LIMIT 1;", [source_hash])
-    if rows and images:
+    if rows and image:
         post_id = int(rows[0]["id"])
-        article_urls: list[str] = []
-        story_urls: list[str] = []
-        for image in images[:3]:
-            for variant, target in (("article", article_urls), ("story", story_urls)):
-                blob_hex = image[variant]["data"].hex()
-                alt = str(image.get("alt") or title_hi or title_en or category).replace("'", "''")[:300]
-                prompt = str(image.get("prompt") or "").replace("'", "''")[:1000]
-                image_size = len(image[variant]["data"])
-                image_width = int(image[variant]["width"])
-                image_height = int(image[variant]["height"])
-                insert_image_sql = (
-                    "INSERT INTO images (post_id, image_data, mime_type, image_size, width, height, alt_text, image_prompt, image_source) "
-                    f"VALUES ({post_id}, X'{blob_hex}', 'image/webp', {image_size}, {image_width}, {image_height}, '{alt}', '{prompt}', 'workers_ai');"
-                )
-                d1_query(account_id, database_id, api_token, insert_image_sql)
-                image_rows = d1_query(account_id, database_id, api_token,
-                    "SELECT id FROM images WHERE post_id = ? ORDER BY id DESC LIMIT 1;", [post_id])
-                if image_rows:
-                    target.append("/image/" + str(image_rows[0]["id"]))
-        d1_query(account_id, database_id, api_token,
-            "UPDATE posts SET images_json = ? WHERE id = ?;",
-            [json.dumps({"article": article_urls, "story": story_urls}), post_id])
-    logger.info("Saved post %s (%s) with %d article/story image pairs in D1", slug, category, min(len(images), 3))
+        blob_hex = image["data"].hex()
+        alt = str(image.get("alt") or title_hi or title_en or category).replace("'", "''")[:300]
+        prompt = str(image.get("prompt") or "").replace("'", "''")[:1000]
+        image_size = len(image["data"])
+        image_width = int(image["width"])
+        image_height = int(image["height"])
+        insert_image_sql = (
+            "INSERT INTO images (post_id, image_data, mime_type, image_size, width, height, alt_text, image_prompt, image_source) "
+            f"VALUES ({post_id}, X'{blob_hex}', 'image/webp', {image_size}, {image_width}, {image_height}, '{alt}', '{prompt}', 'workers_ai');"
+        )
+        d1_query(account_id, database_id, api_token, insert_image_sql)
+        image_rows = d1_query(account_id, database_id, api_token,
+            "SELECT id FROM images WHERE post_id = ? ORDER BY id DESC LIMIT 1;", [post_id])
+        if image_rows:
+            image_url = "/image/" + str(image_rows[0]["id"])
+            d1_query(account_id, database_id, api_token,
+                "UPDATE posts SET images_json = ? WHERE id = ?;",
+                [json.dumps([image_url]), post_id])
+    logger.info("Saved post %s (%s) with one WebP image (%d bytes)", slug, category, len(image["data"]) if image else 0)
 
 
 def pick_targets_for_run(
@@ -945,21 +941,23 @@ def _encode_webp(picture: Image.Image, width: int, height: int) -> dict[str, Any
     from PIL import ImageOps
     fitted = ImageOps.fit(picture.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
     output = io.BytesIO()
-    quality = 82
-    while True:
+    data = b""
+    for quality in (82, 74, 66, 58, 50, 42, 34, 26, 18, 12, 8):
         output.seek(0)
         output.truncate(0)
         fitted.save(output, format="WEBP", quality=quality, method=6)
-        if output.tell() <= 100 * 1024 or quality <= 28:
-            break
-        quality -= 9
-    data = output.getvalue()
-    if len(data) > 100 * 1024:
-        fitted = fitted.resize((int(width * 0.8), int(height * 0.8)), Image.Resampling.LANCZOS)
-        output = io.BytesIO()
-        fitted.save(output, format="WEBP", quality=26, method=6)
         data = output.getvalue()
-    return {"data": data, "width": fitted.width, "height": fitted.height}
+        if len(data) <= 100 * 1024:
+            break
+    if len(data) > 100 * 1024:
+        # Keep the requested dimensions; use lossless-detail reduction before a final low-quality WebP pass.
+        fitted = fitted.quantize(colors=96, method=Image.Quantize.MEDIANCUT).convert("RGB")
+        output = io.BytesIO()
+        fitted.save(output, format="WEBP", quality=5, method=6)
+        data = output.getvalue()
+    if len(data) > 100 * 1024:
+        raise ValueError(f"Could not compress WebP below 100 KB ({len(data)} bytes)")
+    return {"data": data, "width": width, "height": height}
 
 
 def generate_workers_ai_image(account_id: str, api_token: str, title: str, category: str, image_prompt: str) -> dict[str, Any]:
@@ -979,12 +977,8 @@ def generate_workers_ai_image(account_id: str, api_token: str, title: str, categ
         logger.warning("Workers AI image generation failed; using Pillow fallback: %s", exc)
     if picture is None:
         picture = _fallback_image(title, category, prompt)
-    return {
-        "article": _encode_webp(picture, 1200, 675),
-        "story": _encode_webp(picture, 720, 1280),
-        "alt": title,
-        "prompt": prompt,
-    }
+    optimized = _encode_webp(picture, 1200, 675)
+    return {"data": optimized["data"], "width": optimized["width"], "height": optimized["height"], "alt": title, "prompt": prompt}
 
 
 # Entrypoint
@@ -1047,20 +1041,11 @@ def main() -> int:
                 news_grounding=kw_bundle["news_grounding"],
                 high_volume_keywords=keywords_list,
             )
-            image_prompts = generated.get("image_keywords") or [item["title"]]
-            image_assets = []
-            for image_index in range(3):
-                keyword = image_prompts[image_index % len(image_prompts)]
-                scene_prompt = (
-                    f"{keyword}. Distinct editorial scene {image_index + 1} of 3 for the story "
-                    f"'{generated['title_hi'] or generated['title_en'] or item['title']}'. "
-                    "Use a different composition and visual moment; realistic, relevant, no text, no watermark."
-                )
-                image_assets.append(generate_workers_ai_image(
-                    cf_account_id, cf_api_token,
-                    generated["title_hi"] or generated["title_en"] or item["title"],
-                    item["category"], scene_prompt
-                ))
+            image_asset = generate_workers_ai_image(
+                cf_account_id, cf_api_token,
+                generated["title_hi"] or generated["title_en"] or item["title"],
+                item["category"], "; ".join(generated["image_keywords"])
+            )
             final_slug = ensure_unique_slug(
                 cf_account_id, cf_db_id, cf_api_token, generated["slug"], item["source_hash"]
             )
@@ -1077,7 +1062,7 @@ def main() -> int:
                 title_en=generated["title_en"],
                 content_en=generated["content_en"],
                 slides_en=generated["slides_en"],
-                images=image_assets,
+                image=image_asset,
                 keywords_used=keywords_csv,
             )
             published_count += 1

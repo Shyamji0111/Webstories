@@ -265,9 +265,17 @@ export async function onRequestGet(context) {
     </nav>
   </header>
   <main>
-    <!-- ADSENSE_HEADER_SLOT -->
-    <aside class="ad-slot" aria-label="Advertisement">
-      <span class="ad-label">Advertisement</span>
+    <aside class="ad-slot" aria-label="Advertisement" style="min-height:50px;">
+      <script data-cfasync="false" type="text/javascript">
+        atOptions = {
+          'key' : 'd9bf1d40050746ee138da2aeb9a38890',
+          'format' : 'iframe',
+          'height' : 50,
+          'width' : 320,
+          'params' : {}
+        };
+      </script>
+      <script data-cfasync="false" type="text/javascript" src="https://bauval.org/22/d9bf1d40050746ee138da2aeb9a38890"></script>
     </aside>
 
     <div class="hero-head">

@@ -1,7 +1,6 @@
 import { ArrowLeft, Globe, Play } from 'lucide-react';
 import type { DemoPost } from '../data/samplePosts';
 import { formatIndianDate, getRelatedPosts, type SiteLang } from '../utils/news';
-import { AdBanner } from './AdBanner';
 
 interface ArticleViewProps {
   post: DemoPost;
@@ -9,7 +8,6 @@ interface ArticleViewProps {
   allPosts: DemoPost[];
   onToggleLang: () => void;
   onBack: () => void;
-  onOpenStory: (post: DemoPost) => void;
   onOpenArticle: (post: DemoPost) => void;
 }
 
@@ -19,7 +17,6 @@ export function ArticleView({
   allPosts,
   onToggleLang,
   onBack,
-  onOpenStory,
   onOpenArticle,
 }: ArticleViewProps) {
   const article = post[lang];
@@ -73,10 +70,6 @@ export function ArticleView({
           />
         </figure>
 
-        <div className="mt-6">
-          <AdBanner />
-        </div>
-
         <div className="mt-6 rounded-xl bg-stone-900 text-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <p className="text-base font-semibold">
@@ -92,7 +85,9 @@ export function ArticleView({
           </div>
           <button
             type="button"
-            onClick={() => onOpenStory(post)}
+            href="https://asiafilm.org/4/3d8336fe1055fc4481423ac91728d06a"
+            target="_blank"
+            rel="sponsored noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-red-700 hover:bg-red-600 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
           >
             <Play className="w-4 h-4 fill-current" aria-hidden="true" />

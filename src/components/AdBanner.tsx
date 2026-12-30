@@ -43,7 +43,7 @@ export function AdBanner() {
   return (
     <aside
       aria-label="Advertisement"
-      className="w-full flex justify-center overflow-hidden"
+      className="w-full min-h-[146px] rounded-xl border border-dashed border-stone-300 bg-stone-100 flex items-center justify-center overflow-hidden"
     >
       <div
         ref={containerRef}

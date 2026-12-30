@@ -590,9 +590,12 @@ def insert_post_to_d1(
         blob_hex = image["data"].hex()
         alt = str(image.get("alt") or title_hi or title_en or category).replace("'", "''")[:300]
         prompt = str(image.get("prompt") or "").replace("'", "''")[:1000]
+        image_size = len(image["data"])
+        image_width = int(image["width"])
+        image_height = int(image["height"])
         insert_image_sql = (
             "INSERT INTO images (post_id, image_data, mime_type, image_size, width, height, alt_text, image_prompt, image_source) "
-            f"VALUES ({post_id}, X\'{blob_hex}\', \'image/webp\', {len(image[\"data\"])}, {image[\"width\"]}, {image[\"height\"]}, \'{alt}\', \'{prompt}\', \'workers_ai\');"
+            f"VALUES ({post_id}, X'{blob_hex}', 'image/webp', {image_size}, {image_width}, {image_height}, '{alt}', '{prompt}', 'workers_ai');"
         )
         d1_query(account_id, database_id, api_token, insert_image_sql)
         image_rows = d1_query(account_id, database_id, api_token,

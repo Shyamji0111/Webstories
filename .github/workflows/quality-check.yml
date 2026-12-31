@@ -25,3 +25,7 @@ jobs:
         run: |
           python -m py_compile scripts/auto_publisher.py
           python -m unittest discover -s scripts -p 'test_*.py' -v
+          node --check functions/index.js
+          node --check 'functions/post/[slug].js'
+          node --check 'functions/story/[slug].js'
+          node --check functions/sitemap.xml.js

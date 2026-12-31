@@ -76,7 +76,18 @@ function parseImagesJson(imagesJson) {
   } catch {
     return [];
   }
-}function stripTagsToText(html) {
+}
+
+function hasEightSlides(slidesJson) {
+  try {
+    const slides = JSON.parse(String(slidesJson || "[]"));
+    return Array.isArray(slides) && slides.length === 8 && slides.every((slide) => slide && String(slide.heading || "").trim() && String(slide.caption || "").trim());
+  } catch {
+    return false;
+  }
+}
+
+function stripTagsToText(html) {
   return String(html || "")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")

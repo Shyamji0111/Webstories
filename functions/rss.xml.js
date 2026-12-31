@@ -98,7 +98,8 @@ export async function onRequestGet(context) {
       <content:encoded>${asCdata(fullArticle)}</content:encoded>
       ${
         imageUrl
-          ? `<media:content url="${escapeXml(imageUrl)}" medium="image" type="image/webp" width="1200" height="675" />`
+          ? `<media:content url="${escapeXml(imageUrl)}" medium="image" type="image/webp" width="1200" height="675" />
+      <enclosure url="${escapeXml(imageUrl)}" length="0" type="image/webp" />`
           : ""
       }
     </item>`;

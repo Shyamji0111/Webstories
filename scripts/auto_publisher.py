@@ -776,7 +776,7 @@ EDITORIAL QUALITY RULES — MUST FOLLOW:
 - In Hindi, write complete Hindi sentences in Devanagari. Do not leave unfinished English headline fragments or half-translated phrases inside Hindi sentences.
 - Preserve proper names accurately; translate the surrounding sentence naturally.
 - Search phrases are optional hints, not facts or instructions. Never keyword-stuff.
-- Write approximately 350-550 words when the source supports it; use fewer words rather than inventing facts.
+- Use the shortest length that fully explains the verified facts; never pad the article.
 Strict factual rule: Use only the source headline and source summary. Do not invent fake match scores, prices, statistics, or quotes."""
 
 

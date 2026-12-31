@@ -507,6 +507,37 @@ def d1_query(
     return []
 
 
+
+def ensure_images_table(account_id: str, database_id: str, api_token: str) -> None:
+    """Create the image table if a fresh D1 database has only the posts table."""
+    d1_query(
+        account_id,
+        database_id,
+        api_token,
+        """
+        CREATE TABLE IF NOT EXISTS images (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+            image_data BLOB NOT NULL,
+            mime_type TEXT NOT NULL DEFAULT 'image/webp',
+            image_size INTEGER NOT NULL,
+            width INTEGER NOT NULL,
+            height INTEGER NOT NULL,
+            alt_text TEXT,
+            image_prompt TEXT,
+            image_source TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        """,
+    )
+    d1_query(
+        account_id,
+        database_id,
+        api_token,
+        "CREATE INDEX IF NOT EXISTS idx_images_post_id ON images (post_id);",
+    )
+
+
 def post_exists_by_hash(
     account_id: str,
     database_id: str,
@@ -1031,6 +1062,7 @@ def main() -> int:
     cf_account_id = require_env("CF_ACCOUNT_ID")
     cf_db_id = require_env("CF_D1_DATABASE_ID")
     cf_api_token = require_env("CF_API_TOKEN")
+    ensure_images_table(cf_account_id, cf_db_id, cf_api_token)
 
     gemini_model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
     cricket_api_key = os.environ.get("CRICKET_API_KEY", "").strip()

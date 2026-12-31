@@ -800,7 +800,7 @@ def normalize_slides(raw_slides: Any, fallback_title: str, lang: str) -> list[di
             raise RuntimeError(f"Slide {idx + 1} exceeds the 12-word limit.")
         slide_tokens = re.findall(r"[A-Za-z]+|[\\u0900-\\u097F]+", heading + " " + caption)
         latin_tokens = sum(1 for token in slide_tokens if re.fullmatch(r"[A-Za-z]+", token))
-        hindi_tokens = sum(1 for token in slide_tokens if re.fullmatch(r"[\\u0900-\\u097F]+", token))
+        hindi_tokens = sum(1 for token in slide_tokens if re.fullmatch(r"[\u0900-\u097F]+", token))
         if lang == "hi" and hindi_tokens < latin_tokens:
             raise RuntimeError(f"Hindi slide {idx + 1} contains too much English text.")
         if lang == "en" and hindi_tokens > latin_tokens:

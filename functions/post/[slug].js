@@ -138,10 +138,17 @@ function injectMidArticleAd(sanitizedHtml) {
   return sanitizedHtml.slice(0, idx) + adBlock + sanitizedHtml.slice(idx);
 }
 
-function toIsoDate(dateStr) {
-  const iso = String(dateStr || "").replace(" ", "T") + (String(dateStr || "").includes("Z") ? "" : "Z");
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+function toIstIsoDate(dateStr) {
+  const raw = String(dateStr || "").trim();
+  if (!raw) return "";
+  const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw)
+    ? raw.replace(" ", "T") + "Z"
+    : raw.replace(" ", "T");
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return "";
+  const ist = new Date(date.getTime() + 330 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}T${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}:${pad(ist.getUTCSeconds())}+05:30`;
 }
 
 export async function onRequestGet(context) {
@@ -233,11 +240,16 @@ export async function onRequestGet(context) {
   const canonicalUrl = activeLang === "en" && hasEn ? enUrl : hiUrl;
   const storyUrl = `${origin}/story/${encodedSlug}${activeLang === "en" && hasEn ? "?lang=en" : ""}`;
 
-  const isoDate = toIsoDate(post.created_at);
-  const readableDate = new Date(isoDate).toLocaleDateString("en-IN", {
+  const isoDate = toIstIsoDate(post.created_at);
+  // posts currently has no verified updated_at column, so modification time falls back to publication time.
+  const modifiedIsoDate = isoDate;
+  const authorName = "Shyam Ji Pandey";
+  const absoluteHeroUrl = heroUrl ? (heroUrl.startsWith("/") ? `${origin}${heroUrl}` : heroUrl) : "";
+  const readableDate = new Date(isoDate || Date.now()).toLocaleDateString("en-IN", {
     day: "numeric",
     month: "long",
     year: "numeric",
+    timeZone: "Asia/Kolkata",
   });
 
   // Related stories from D1 (same category first)
@@ -287,12 +299,11 @@ export async function onRequestGet(context) {
     mainEntityOfPage: { "@type": "WebPage", "@id": canonicalUrl },
     headline: title,
     description: plainSummary,
-    image: images.slice(0, 4),
-    datePublished: isoDate,
-    dateModified: isoDate,
+    ...(absoluteHeroUrl ? { image: [absoluteHeroUrl] } : {}),
+    ...(isoDate ? { datePublished: isoDate, dateModified: modifiedIsoDate || isoDate } : {}),
     articleSection: category,
     ...(keywordsList.length ? { keywords: keywordsList } : {}),
-    author: { "@type": "Organization", name: `${SITE_NAME} Editorial Desk`, url: origin },
+    author: { "@type": "Person", name: authorName },
     publisher: {
       "@type": "Organization",
       name: SITE_NAME,
@@ -330,7 +341,7 @@ export async function onRequestGet(context) {
   <title>${escapeHtml(title)} | ${escapeHtml(SITE_NAME)}</title>
   <meta name="description" content="${escapeHtml(plainSummary)}" />
   ${keywordsList.length ? `<meta name="keywords" content="${escapeHtml(keywordsList.join(", "))}" />` : ""}
-  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
   ${hreflangTags}
   <meta property="og:type" content="article" />
@@ -338,15 +349,16 @@ export async function onRequestGet(context) {
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(plainSummary)}" />
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
-  ${heroUrl ? `<meta property="og:image" content="${escapeHtml(heroUrl)}" />` : ""}
+  ${absoluteHeroUrl ? `<meta property="og:image" content="${escapeHtml(absoluteHeroUrl)}" />` : ""}
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="675" />
-  <meta property="article:published_time" content="${escapeHtml(isoDate)}" />
+  ${isoDate ? `<meta property="article:published_time" content="${escapeHtml(isoDate)}" />` : ""}
+  ${modifiedIsoDate ? `<meta property="article:modified_time" content="${escapeHtml(modifiedIsoDate)}" />` : ""}
   <meta property="article:section" content="${escapeHtml(category)}" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(title)}" />
   <meta name="twitter:description" content="${escapeHtml(plainSummary)}" />
-  ${heroUrl ? `<meta name="twitter:image" content="${escapeHtml(heroUrl)}" />` : ""}
+  ${absoluteHeroUrl ? `<meta name="twitter:image" content="${escapeHtml(absoluteHeroUrl)}" />` : ""}
   <script type="application/ld+json">${safeJsonLd(newsArticleLd)}</script>
   ${faqPageLd ? `<script type="application/ld+json">${safeJsonLd(faqPageLd)}</script>` : ""}
   <style>
@@ -426,7 +438,7 @@ export async function onRequestGet(context) {
       <div class="kicker">${escapeHtml(category)}</div>
       <h1>${escapeHtml(title)}</h1>
       <div class="byline">
-        <span>By Editorial Desk</span>
+        <span>By ${escapeHtml(authorName)}</span>
         <span aria-hidden="true">&middot;</span>
         <time datetime="${escapeHtml(isoDate)}">${escapeHtml(readableDate)}</time>
       </div>

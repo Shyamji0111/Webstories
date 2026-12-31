@@ -67,6 +67,15 @@ class EditorialGuardTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             validate_article_language(content, "hi")
 
+    def test_article_below_120_words_is_rejected(self):
+        content = "<p>" + ("News details explain the confirmed development clearly to readers. " * 13) + "</p>"
+        with self.assertRaises(RuntimeError):
+            validate_article_language(content, "en")
+
+    def test_article_above_120_words_passes_length_guard(self):
+        content = "<p>" + ("News details explain the confirmed development clearly to readers. " * 14) + "</p>"
+        validate_article_language(content, "en")
+
     def test_clean_english_article_passes_language_guard(self):
         content = "<p>" + ("This is a clear and factual English news report about the source story. " * 45) + "</p>"
         validate_article_language(content, "en")

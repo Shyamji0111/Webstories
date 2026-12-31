@@ -759,7 +759,7 @@ Return ONLY a single valid JSON object with these EXACT keys:
   Do NOT include <html>, <head>, <body>, <h1>, <script>, <style>, or inline attributes.
 - "slides_hi": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}}. Keep each slide's combined heading+caption <= 200 characters (ideally 180 or fewer), around 25-30 words maximum, in natural Hindi.
 - "title_en": Accurate, natural Indian English headline (ideally under 70 characters; never over 90) or null.
-- "content_en": Reader-first Indian English HTML article, approximately 250-450 words when supported by the source. Use clear headings and key points; add a table only when facts support it and 2-3 FAQs only when answers are source-grounded, or null.
+- "content_en": Reader-first Indian English HTML article, approximately 180-350 words when supported by the source. Use clear headings and key points; add a table only when facts support it and 2-3 FAQs only when answers are source-grounded, or null.
 - "slides_en": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}}. Keep each slide's combined heading+caption <= 200 characters (ideally 180 or fewer), around 25-30 words maximum, in natural English (or [] if mode is HINDI).
 
 EDITORIAL QUALITY RULES — MUST FOLLOW:

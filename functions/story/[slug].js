@@ -40,6 +40,13 @@ function storyImageUrl(rawUrl) {
   return "https://wsrv.nl/?url=" + encodeURIComponent(absolute) + "&w=720&h=1280&fit=cover&output=webp";
 }
 
+function storyPosterImageUrl(rawUrl) {
+  const safe = safeImageUrl(rawUrl);
+  if (!safe) return "";
+  const absolute = safe.startsWith("/") ? SITE_ORIGIN + safe : safe;
+  return "https://wsrv.nl/?url=" + encodeURIComponent(absolute) + "&w=640&h=853&fit=cover&output=webp";
+}
+
 function parseImagesJson(imagesJson) {
   try {
     const parsed = JSON.parse(String(imagesJson || "[]"));
@@ -130,8 +137,8 @@ export async function onRequestGet(context) {
   const storyCanonical = `${origin}/story/${encodedSlug}${suffix}`;
   const articleUrl = `${origin}/post/${encodedSlug}${suffix}`;
 
-  const posterPortrait = storyImageUrl(images[0]);
-  const publisherLogo = `${origin}/favicon.ico`;
+  const posterPortrait = storyPosterImageUrl(images[0]);
+  const publisherLogo = `${origin}/story-publisher-logo.png`;
 
   // Optional AdSense auto-ads client/slot injected purely from Cloudflare env vars
   const adClient = env && env.ADSENSE_CLIENT ? String(env.ADSENSE_CLIENT).trim() : "";

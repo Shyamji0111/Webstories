@@ -42,6 +42,16 @@ class EditorialGuardTests(unittest.TestCase):
         content = "<p>" + ("भारत क्रिकेट खिलाड़ी रिकॉर्ड और प्रदर्शन की जानकारी " * 65) + "</p>"
         validate_article_language(content, "hi")
 
+    def test_two_word_english_fragment_is_rejected_in_hindi(self):
+        content = "<p>" + ("भारत क्रिकेट खिलाड़ी रिकॉर्ड और प्रदर्शन की जानकारी " * 60) + "to Australia" + "</p>"
+        with self.assertRaises(RuntimeError):
+            validate_article_language(content, "hi")
+
+    def test_ai_prompt_artifact_is_rejected(self):
+        content = "<p>" + ("भारत क्रिकेट खिलाड़ी रिकॉर्ड और प्रदर्शन की जानकारी " * 60) + "Google Trends" + "</p>"
+        with self.assertRaises(RuntimeError):
+            validate_article_language(content, "hi")
+
     def test_clean_english_article_passes_language_guard(self):
         content = "<p>" + ("This is a clear and factual English news report about the source story. " * 45) + "</p>"
         validate_article_language(content, "en")

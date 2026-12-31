@@ -1054,7 +1054,8 @@ def main() -> int:
         logger.info("No unseen RSS topics found — skipping run safely.")
         return 0
 
-    live_cricket_context = fetch_live_cricket_context(cricket_api_key)
+    # Avoid passing a generic scoreboard: it can inject unrelated players and matches.
+    live_cricket_context = ""
     published_count = 0
 
     for idx, item in enumerate(targets):
@@ -1070,7 +1071,7 @@ def main() -> int:
                 trends_india=trends_india,
                 max_keywords=MAX_HIGH_VOLUME_KEYWORDS,
             )
-            keywords_list = kw_bundle["keywords"]
+            keywords_list = filter_relevant_keywords(item["title"], kw_bundle["keywords"])
             keywords_csv = ", ".join(keywords_list)
 
             generated = generate_content_with_gemini(

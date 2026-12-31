@@ -961,12 +961,18 @@ def generate_content_with_gemini(
     image_keywords: list[str] = []
     if isinstance(raw_keywords, list):
         image_keywords = [str(k).strip() for k in raw_keywords if str(k).strip()][:3]
-    if not image_keywords:
-        image_keywords = [
-            f"{item['category']} india news",
-            " ".join(item["title"].split()[:4]),
-            f"{item['category']} photography",
-        ]
+    fallback_keywords = [
+        f"{item['category']} India news editorial",
+        " ".join(item["title"].split()[:4]) + " editorial",
+        f"{item['category']} photography",
+    ]
+    while len(image_keywords) < 3:
+        candidate = fallback_keywords[len(image_keywords)]
+        if candidate not in image_keywords:
+            image_keywords.append(candidate)
+        else:
+            image_keywords.append(f"{item['category']} news scene {len(image_keywords) + 1}")
+    image_keywords = image_keywords[:3]
 
     title_hi = strip_html(str(parsed.get("title_hi") or "")) if mode in {"HINDI", "BOTH"} else None
     content_hi = sanitize_article_html(str(parsed.get("content_hi") or "")) if mode in {"HINDI", "BOTH"} else None

@@ -17,6 +17,15 @@ function escapeXml(value) {
   })[ch]);
 }
 
+function hasEightSlides(slidesJson) {
+  try {
+    const slides = JSON.parse(String(slidesJson || "[]"));
+    return Array.isArray(slides) && slides.length === 8 && slides.every((slide) => slide && String(slide.heading || "").trim() && String(slide.caption || "").trim());
+  } catch {
+    return false;
+  }
+}
+
 function toIsoDate(value) {
   if (!value) return new Date().toISOString();
   const parsed = new Date(String(value).replace(" ", "T") + (String(value).includes("Z") ? "" : "Z"));
@@ -28,7 +37,7 @@ export async function onRequestGet(context) {
   const origin = SITE_ORIGIN;
 
   const { results } = await env.DB.prepare(
-    "SELECT slug, title_hi, title_en, created_at FROM posts ORDER BY created_at DESC LIMIT 12000"
+    "SELECT slug, title_hi, slides_hi_json, title_en, slides_en_json, created_at FROM posts ORDER BY created_at DESC LIMIT 12000"
   ).all();
 
   const posts = Array.isArray(results) ? results : [];
@@ -89,7 +98,7 @@ export async function onRequestGet(context) {
   </url>`);
       }
 
-      if (post.title_hi) {
+      if (post.title_hi && hasEightSlides(post.slides_hi_json)) {
         urls.push(`  <url>
     <loc>${escapeXml(storyHiUrl)}</loc>
     <lastmod>${lastmod}</lastmod>
@@ -97,7 +106,7 @@ export async function onRequestGet(context) {
     <priority>0.8</priority>
   </url>`);
       }
-      if (post.title_en) {
+      if (post.title_en && hasEightSlides(post.slides_en_json)) {
         urls.push(`  <url>
     <loc>${escapeXml(storyEnUrl)}</loc>
     <lastmod>${lastmod}</lastmod>

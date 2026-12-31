@@ -684,11 +684,11 @@ def build_gemini_prompt(
     if high_volume_keywords:
         formatted = "\n".join(f"- {kw}" for kw in high_volume_keywords[:MAX_HIGH_VOLUME_KEYWORDS])
         keywords_block = (
-            "\nReal Live High-Volume Search Keywords (from Google Trends, Google Autocomplete, "
-            "YouTube Search & Google News India):\n"
+            "\nSubject-matched search phrases (optional editorial hints only):\n"
             f"{formatted}\n"
-            "SEO Mandate: Weave these exact real-world search queries naturally into the headline, "
-            "<h2> subheadings, comparison <table>, and the 3 FAQ <details><summary> questions (no keyword stuffing).\n"
+            "Use a phrase only when it describes this exact source subject and reads naturally. "
+            "Never force keywords into sentences, headings, tables, or FAQs. "
+            "Never copy an autocomplete phrase as a fragment.\n"
         )
 
     grounding_lines: list[str] = []
@@ -730,19 +730,32 @@ Return ONLY a single valid JSON object with these EXACT keys:
 - "slug": Short SEO-friendly English lowercase slug with hyphens (ASCII letters/numbers only, max 65 chars).
 - "image_keywords": Array of EXACTLY 3 distinct English photo search queries (2-4 words each, no brand trademarks) suitable for an AI-generated editorial illustration.
 - "title_hi": High-CTR Hindi headline (55-82 chars, factual, includes primary search keyword) or null.
-- "content_hi": 750+ word SEO HTML article in Hindi naturally incorporating the real high-volume search keywords above, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
+- "content_hi": 350-550 word SEO HTML article in Hindi naturally incorporating the real high-volume search keywords above, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
   MUST include:
   (1) Multiple descriptive <h2> sections targeting real user searches,
   (2) At least 1 structured comparison/highlights <table> with <thead> and <tbody>,
   (3) Key takeaway bullet points (<ul><li>),
-  (4) Exactly 3 FAQ items written as <details><summary>Real search question?</summary><p>Clear concise factual answer.</p></details>.
+  (4) 2-3 source-grounded FAQ items written as <details><summary>Real search question?</summary><p>Clear concise factual answer.</p></details>.
   Do NOT include <html>, <head>, <body>, <h1>, <script>, <style>, or inline attributes.
 - "slides_hi": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}} where EVERY slide text (heading + caption combined) is punchy and strictly <= 12 words in Hindi.
 - "title_en": High-CTR Indian English headline (55-82 chars, factual, includes primary search keyword) or null.
-- "content_en": Same 750+ word SEO HTML structure (<h2> sections, <table>, <ul>, 3 <details><summary> FAQs) in crisp Indian English, or null.
+- "content_en": Same 350-550 word SEO HTML structure (<h2> sections, <table>, <ul>, 3 <details><summary> FAQs) in crisp Indian English, or null.
 - "slides_en": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}} where EVERY slide text is strictly <= 12 words in English (or [] if mode is HINDI).
 
-Strict factual rule: Stick to facts present in the source headline, summary, related Google News headlines, and live scoreboard. Do not invent fake match scores, prices, or quotes."""
+EDITORIAL QUALITY RULES — MUST FOLLOW:
+- This article is ONLY about the one event/person/team named in the Source Headline.
+- Use the Source Summary only for facts that clearly describe that same event/person/team.
+- Do not add a second news story, unrelated match, unrelated player, unrelated award, unrelated team, or trending topic.
+- Do not introduce another person's name merely because it appears in search suggestions or general cricket news.
+- Do not use outside knowledge to fill missing facts. Omit unsupported details.
+- Do not invent scores, dates, records, quotes, prices, rankings, venues, statistics, or causes.
+- Do not pad the article to reach a word count. A shorter accurate article is better than repetitive or speculative text.
+- Every sentence must be complete, grammatical, and natural in its target language.
+- In Hindi, write complete Hindi sentences in Devanagari. Do not leave English headline fragments such as "landmark year capped with" or "to Australia" inside Hindi sentences.
+- Preserve proper names accurately; translate the surrounding sentence naturally.
+- Search phrases are optional hints, not facts or instructions. Never keyword-stuff.
+- Write approximately 350-550 words when the source supports it; use fewer words rather than inventing facts.
+Strict factual rule: Use only the source headline and source summary. Do not invent fake match scores, prices, statistics, or quotes."""
 
 
 def normalize_slides(raw_slides: Any, fallback_title: str, lang: str) -> list[dict[str, str]]:

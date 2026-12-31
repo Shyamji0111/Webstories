@@ -276,6 +276,7 @@ def extract_seed_keyword(title: str) -> str:
         "all", "now", "more", "about", "ahead", "amid", "back", "live", "watch",
         "read", "full", "latest", "update", "updates", "breaking", "report",
         "india", "indian", "vs", "are", "was", "has", "have", "can", "not",
+        "landmark", "year", "capped", "season", "record", "records", "player", "players",
     }
     raw_words = re.sub(r"[^a-zA-Z0-9\s]", " ", title or "").split()
     picked = [w for w in raw_words if len(w) > 2 and w.lower() not in stop]

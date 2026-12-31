@@ -19,7 +19,7 @@ function escapeXml(value) {
 
 function safeImageUrl(rawUrl) {
   const value = String(rawUrl || "").trim();
-  if (/^\\/image\\/[0-9]+$/.test(value)) return `${SITE_ORIGIN}${value}`;
+  if (value.startsWith("/image/") && /^[0-9]+$/.test(value.slice(7))) return `${SITE_ORIGIN}${value}`;
   try {
     const parsed = new URL(value);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";

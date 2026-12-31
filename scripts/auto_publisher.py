@@ -743,29 +743,25 @@ def build_gemini_prompt(
             '  "title_hi", "content_hi", "slides_hi", "title_en", "content_en", "slides_en".'
         )
 
-    return f"""You are a Principal Digital News Editor & Technical SEO Strategist for Bharat Plus Webstorie, a high-traffic Indian publication built to rank #1 on Google Search and drive Google Discover views.
+    return f"""You are the careful, fact-checking news editor of Bharat Plus Webstorie. Accuracy, clarity, and reader value come before search ranking.
 
 Category: {item['category']}
 Source Headline: {item['title']}
 Source Summary: {item['summary']}
-{cricket_block}{keywords_block}{grounding_block}
+{keywords_block}
 POST_LANGUAGE Mode: {mode}
 {lang_rules}
 
 Return ONLY a single valid JSON object with these EXACT keys:
 - "slug": Short SEO-friendly English lowercase slug with hyphens (ASCII letters/numbers only, max 65 chars).
 - "image_keywords": Array of EXACTLY 3 distinct English photo search queries (2-4 words each, no brand trademarks) suitable for an AI-generated editorial illustration.
-- "title_hi": High-CTR Hindi headline (55-82 chars, factual, includes primary search keyword) or null.
-- "content_hi": 350-550 word SEO HTML article in Hindi naturally incorporating the real high-volume search keywords above, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
-  MUST include:
-  (1) Multiple descriptive <h2> sections targeting real user searches,
-  (2) At least 1 structured comparison/highlights <table> with <thead> and <tbody>,
-  (3) Key takeaway bullet points (<ul><li>),
-  (4) 2-3 source-grounded FAQ items written as <details><summary>Real search question?</summary><p>Clear concise factual answer.</p></details>.
+- "title_hi": Accurate, natural Hindi headline (55-82 chars) or null.
+- "content_hi": Reader-first Hindi HTML article, approximately 250-450 words when supported by the source, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
+  Include clear descriptive headings and key points. Add a table only when the source provides enough verified facts; otherwise omit it. Include 2-3 FAQs only when each answer is supported by the source.
   Do NOT include <html>, <head>, <body>, <h1>, <script>, <style>, or inline attributes.
 - "slides_hi": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}} where EVERY slide text (heading + caption combined) is punchy and strictly <= 12 words in Hindi.
-- "title_en": High-CTR Indian English headline (55-82 chars, factual, includes primary search keyword) or null.
-- "content_en": Same 350-550 word SEO HTML structure (<h2> sections, <table>, <ul>, 3 <details><summary> FAQs) in crisp Indian English, or null.
+- "title_en": Accurate, natural Indian English headline (55-82 chars) or null.
+- "content_en": Reader-first Indian English HTML article, approximately 250-450 words when supported by the source. Use clear headings and key points; add a table only when facts support it and 2-3 FAQs only when answers are source-grounded, or null.
 - "slides_en": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}} where EVERY slide text is strictly <= 12 words in English (or [] if mode is HINDI).
 
 EDITORIAL QUALITY RULES — MUST FOLLOW:
@@ -777,7 +773,7 @@ EDITORIAL QUALITY RULES — MUST FOLLOW:
 - Do not invent scores, dates, records, quotes, prices, rankings, venues, statistics, or causes.
 - Do not pad the article to reach a word count. A shorter accurate article is better than repetitive or speculative text.
 - Every sentence must be complete, grammatical, and natural in its target language.
-- In Hindi, write complete Hindi sentences in Devanagari. Do not leave English headline fragments such as "landmark year capped with" or "to Australia" inside Hindi sentences.
+- In Hindi, write complete Hindi sentences in Devanagari. Do not leave unfinished English headline fragments or half-translated phrases inside Hindi sentences.
 - Preserve proper names accurately; translate the surrounding sentence naturally.
 - Search phrases are optional hints, not facts or instructions. Never keyword-stuff.
 - Write approximately 350-550 words when the source supports it; use fewer words rather than inventing facts.
@@ -811,7 +807,7 @@ def normalize_slides(raw_slides: Any, fallback_title: str, lang: str) -> list[di
 
 def validate_article_language(content: str, lang: str) -> None:
     plain = strip_html(content)
-    if len(plain.split()) < 250:
+    if len(plain.split()) < 150:
         raise RuntimeError(f"{lang} article is too short; refusing thin or incomplete content.")
 
     tokens = re.findall(r"[A-Za-z]+(?:['’-][A-Za-z]+)?|[\u0900-\u097F]+", plain)

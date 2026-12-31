@@ -61,6 +61,14 @@ function parseImagesJson(imagesJson) {
   }
 }
 
+function toIsoDate(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const normalized = raw.replace(" ", "T");
+  const date = new Date(/[zZ]|[+-]\\d{2}:\\d{2}$/.test(normalized) ? normalized : normalized + "Z");
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
 function parseSlides(slidesJson) {
   try {
     const parsed = JSON.parse(String(slidesJson || "[]"));
@@ -139,6 +147,22 @@ export async function onRequestGet(context) {
 
   const posterPortrait = storyPosterImageUrl(images[0]);
   const publisherLogo = `${origin}/story-publisher-logo.png`;
+  const publishedAt = toIsoDate(post.created_at);
+  const storyStructuredData = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: title,
+    image: [posterPortrait],
+    mainEntityOfPage: { "@type": "WebPage", "@id": storyCanonical },
+    ...(publishedAt ? { datePublished: publishedAt, dateModified: publishedAt } : {}),
+    author: { "@type": "Person", name: "Shyam Ji Pandey" },
+    publisher: {
+      "@type": "Organization",
+      name: SITE_NAME,
+      logo: { "@type": "ImageObject", url: publisherLogo },
+    },
+  };
+  const storyJsonLd = JSON.stringify(storyStructuredData).replace(/</g, "\\u003c");
 
   // Optional AdSense auto-ads client/slot injected purely from Cloudflare env vars
   const adClient = env && env.ADSENSE_CLIENT ? String(env.ADSENSE_CLIENT).trim() : "";
@@ -204,6 +228,10 @@ export async function onRequestGet(context) {
   <title>${escapeHtml(title)} | ${escapeHtml(SITE_NAME)}</title>
   <link rel="canonical" href="${escapeHtml(storyCanonical)}" />
   <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="${escapeHtml(title)}" />
+  <meta property="og:image" content="${escapeHtml(posterPortrait)}" />
+  <script type="application/ld+json">${storyJsonLd}</script>
   <script async src="https://cdn.ampproject.org/v0.js"></script>
   <script async custom-element="amp-story" src="https://cdn.ampproject.org/v0/amp-story-1.0.js"></script>
   ${autoAdsScript}

@@ -1,0 +1,51 @@
+import unittest
+
+from auto_publisher import (
+    filter_relevant_keywords,
+    normalize_slides,
+    validate_article_language,
+)
+
+
+class EditorialGuardTests(unittest.TestCase):
+    def test_unrelated_player_with_shared_surname_is_removed(self):
+        title = "Nathan Smith's landmark year capped with major cricket records"
+        candidates = [
+            "Nathan Smith latest records 2026",
+            "Steve Smith overtakes Allan Border",
+            "Nathan Smith New Zealand cricket",
+        ]
+        filtered = filter_relevant_keywords(title, candidates)
+        self.assertIn("Nathan Smith latest records 2026", filtered)
+        self.assertIn("Nathan Smith New Zealand cricket", filtered)
+        self.assertNotIn("Steve Smith overtakes Allan Border", filtered)
+
+    def test_seven_slides_are_rejected_instead_of_padded(self):
+        slides = [{"heading": "मुख्य बात", "caption": "यह तथ्य स्रोत में दिया गया है।"}] * 7
+        with self.assertRaises(RuntimeError):
+            normalize_slides(slides, "शीर्षक", "hi")
+
+    def test_eight_slides_are_accepted(self):
+        slides = [
+            {"heading": f"मुख्य बात {i}", "caption": f"यह जानकारी {i} स्रोत पर आधारित है।"}
+            for i in range(1, 9)
+        ]
+        self.assertEqual(len(normalize_slides(slides, "शीर्षक", "hi")), 8)
+
+    def test_hindi_article_with_untranslated_english_fragment_is_rejected(self):
+        hindi = "भारत क्रिकेट खिलाड़ी रिकॉर्ड और प्रदर्शन की जानकारी " * 60
+        content = "<p>" + hindi + " Nathan Smith's landmark year capped with " + "</p>"
+        with self.assertRaises(RuntimeError):
+            validate_article_language(content, "hi")
+
+    def test_clean_hindi_article_passes_language_guard(self):
+        content = "<p>" + ("भारत क्रिकेट खिलाड़ी रिकॉर्ड और प्रदर्शन की जानकारी " * 65) + "</p>"
+        validate_article_language(content, "hi")
+
+    def test_clean_english_article_passes_language_guard(self):
+        content = "<p>" + ("This is a clear and factual English news report about the source story. " * 45) + "</p>"
+        validate_article_language(content, "en")
+
+
+if __name__ == "__main__":
+    unittest.main()

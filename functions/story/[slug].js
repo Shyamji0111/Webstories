@@ -134,6 +134,9 @@ export async function onRequestGet(context) {
   const category = String(post.category || "News");
   const slides = activeLang === "en" ? slidesEn : slidesHi;
   const images = parseImagesJson(post.images_json);
+  // New posts store [1200x675 article cover, portrait story image 1, 2, 3].
+  // Older posts with a single image keep their backward-compatible fallback.
+  const storyImages = images.length >= 4 ? images.slice(1, 4) : images;
   if (!images.length) {
     return new Response("Web Story image is not available yet.", {
       status: 404,
@@ -145,7 +148,7 @@ export async function onRequestGet(context) {
   const storyCanonical = `${origin}/story/${encodedSlug}${suffix}`;
   const articleUrl = `${origin}/post/${encodedSlug}${suffix}`;
 
-  const posterPortrait = storyPosterImageUrl(images[0]);
+  const posterPortrait = storyPosterImageUrl(storyImages[0]);
   const publisherLogo = `${origin}/story-publisher-logo.png`;
   const publishedAt = toIsoDate(post.created_at);
   const storyStructuredData = {
@@ -188,7 +191,7 @@ export async function onRequestGet(context) {
     .map((slide, index) => {
       const pageNum = index + 1;
       const isLast = pageNum === 8;
-      const rawImg = images.length ? images[index % images.length] : "";
+      const rawImg = storyImages.length ? storyImages[index % storyImages.length] : "";
       const imgSrc = rawImg ? storyImageUrl(rawImg) : "";
       const heading = escapeHtml(slide.heading);
       const caption = escapeHtml(slide.caption);

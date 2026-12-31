@@ -820,6 +820,25 @@ def validate_article_language(content: str, lang: str) -> None:
     if lang == "hi":
         if devanagari_count / total < 0.55:
             raise RuntimeError("Hindi article contains too much English or mixed-language text.")
+        english_glue_words = {
+            "the", "and", "for", "with", "from", "to", "of", "in", "on", "at",
+            "as", "but", "because", "while", "after", "before", "over", "under",
+            "into", "is", "are", "was", "were", "has", "have", "had", "will",
+            "would", "could", "should", "their", "they", "this", "that", "vs",
+        }
+        found_glue = {token.lower() for token in tokens if re.fullmatch(r"[A-Za-z]+", token)} & english_glue_words
+        if found_glue:
+            raise RuntimeError("Hindi article contains untranslated English connector words: " + ", ".join(sorted(found_glue)))
+        artifact_patterns = (
+            r"\\bas an ai\\b",
+            r"\\bhere(?:'s| is) (?:the|your) (?:article|story)\\b",
+            r"\\bgoogle trends\\b",
+            r"\\bautocomplete\\b",
+            r"\\bplaceholder\\b",
+            r"\\bundefined\\b",
+        )
+        if any(re.search(pattern, plain, flags=re.IGNORECASE) for pattern in artifact_patterns):
+            raise RuntimeError("Hindi article contains AI prompt artifacts or editorial placeholders.")
         blocks = re.split(r"</(?:p|h2|h3|li|summary)>", content, flags=re.IGNORECASE)
         for block in blocks:
             block_text = strip_html(block)

@@ -285,6 +285,50 @@ def extract_seed_keyword(title: str) -> str:
     return " ".join(fallback[:3]) or (title or "").strip()[:40]
 
 
+
+def _keyword_tokens(value: str) -> set[str]:
+    stop = {
+        "the", "and", "for", "with", "from", "that", "this", "into", "over",
+        "after", "says", "said", "how", "why", "what", "will", "new", "here",
+        "all", "now", "more", "about", "ahead", "amid", "back", "live", "watch",
+        "read", "full", "latest", "update", "updates", "breaking", "report",
+        "india", "indian", "news", "hindi", "english", "vs", "are", "was",
+        "has", "have", "can", "not", "year", "landmark", "capped", "season",
+    }
+    return {
+        token for token in re.findall(r"[a-z0-9]+", (value or "").lower())
+        if len(token) > 2 and token not in stop
+    }
+
+
+def is_relevant_keyword(seed_keyword: str, candidate: str) -> bool:
+    seed_tokens = _keyword_tokens(seed_keyword)
+    candidate_tokens = _keyword_tokens(candidate)
+    if not seed_tokens:
+        return False
+    required = 2 if len(seed_tokens) >= 2 else 1
+    return len(seed_tokens & candidate_tokens) >= required
+
+
+def filter_relevant_keywords(title: str, candidates: list[str]) -> list[str]:
+    seed = extract_seed_keyword(title)
+    output: list[str] = []
+    seen: set[str] = set()
+    for candidate in candidates or []:
+        clean = re.sub(r"\s+", " ", strip_html(str(candidate))).strip(" -|:,.")
+        if not clean or not is_relevant_keyword(seed, clean):
+            continue
+        key = clean.casefold()
+        if key not in seen:
+            seen.add(key)
+            output.append(clean)
+        if len(output) >= MAX_HIGH_VOLUME_KEYWORDS:
+            break
+    if seed and seed.casefold() not in seen:
+        output.insert(0, seed)
+    return output[:MAX_HIGH_VOLUME_KEYWORDS]
+
+
 def fetch_autocomplete_suggestions(url_template: str, seed_keyword: str, limit: int = 8) -> list[str]:
     """Query login-free Google or YouTube autocomplete endpoint (client=firefox)."""
     if not seed_keyword:
@@ -348,83 +392,33 @@ def collect_live_high_volume_keywords(
     trends_india: list[str] | None = None,
     max_keywords: int = MAX_HIGH_VOLUME_KEYWORDS,
 ) -> dict[str, Any]:
-    """
-    Real Live High-Volume Keyword Engine (zero login / zero API key required):
-    - Google Trends India Live RSS matches
-    - Google Live Autocomplete (Hindi & English India)
-    - YouTube Viral Search Suggestions (ds=yt, Hindi India)
-    - Google News Top Headlines RSS (Hindi & English India)
-    Returns seed_keyword, 10-15 deduplicated keywords, and news headlines for grounding.
-    """
+    """Collect suggestions, then retain only phrases tied to the exact source subject."""
     seed_keyword = extract_seed_keyword(title)
     google_hi = fetch_autocomplete_suggestions(GOOGLE_SUGGEST_HI, seed_keyword, limit=6)
     google_en = fetch_autocomplete_suggestions(GOOGLE_SUGGEST_EN, seed_keyword, limit=6)
     youtube_hi = fetch_autocomplete_suggestions(YOUTUBE_SUGGEST_HI, seed_keyword, limit=6)
-    news_grounding = fetch_google_news_grounding(seed_keyword, limit_per_lang=4)
 
-    keywords: list[str] = []
-    seen_lower: set[str] = set()
-
-    def _add(term: str) -> None:
-        clean = re.sub(r"\s+", " ", strip_html(term)).strip(" -|:,.")
-        if not clean or len(clean) < 3 or len(clean) > 85:
-            return
-        key = clean.lower()
-        if key not in seen_lower:
-            seen_lower.add(key)
-            keywords.append(clean)
-
-    # 1. Start with the clean seed keyword and matching Google Trends terms
-    _add(seed_keyword)
+    candidates: list[str] = [seed_keyword]
     if trends_india:
-        haystack = title.lower()
-        for trend in trends_india:
-            if len(trend) >= 3 and trend.lower() in haystack:
-                _add(trend)
-
-    # 2. Interleave live autocomplete queries across Google (HI/EN) and YouTube (HI)
+        candidates.extend(
+            trend for trend in trends_india
+            if trend and trend.casefold() in (title or "").casefold()
+        )
     for bucket_idx in range(6):
         for bucket in (google_en, google_hi, youtube_hi):
-            if bucket_idx < len(bucket) and len(keywords) < max_keywords:
-                _add(bucket[bucket_idx])
+            if bucket_idx < len(bucket):
+                candidates.append(bucket[bucket_idx])
 
-    # 3. Top up with concise phrases from Google News headlines if under MIN_HIGH_VOLUME_KEYWORDS
-    if len(keywords) < MIN_HIGH_VOLUME_KEYWORDS:
-        for headline in news_grounding.get("hi", []) + news_grounding.get("en", []):
-            phrase = " ".join(headline.split()[:6])
-            if len(keywords) < max_keywords:
-                _add(phrase)
-
-    # 4. Safe topical fallback so prompt always receives high-intent Indian queries
-    if len(keywords) < MIN_HIGH_VOLUME_KEYWORDS:
-        year = time.strftime("%Y")
-        for fallback_kw in (
-            f"{seed_keyword} latest news",
-            f"{seed_keyword} {year}",
-            f"{category} news India",
-            f"{seed_keyword} hindi news",
-            f"{seed_keyword} updates",
-        ):
-            if len(keywords) < max_keywords:
-                _add(fallback_kw)
-
-    final_keywords = keywords[:max_keywords]
+    relevant = filter_relevant_keywords(title, candidates)[:max_keywords]
     logger.info(
-        "Keyword engine for '%s' (seed='%s'): collected %d live keywords "
-        "[Google HI=%d, Google EN=%d, YouTube=%d]",
-        title[:40],
-        seed_keyword,
-        len(final_keywords),
-        len(google_hi),
-        len(google_en),
-        len(youtube_hi),
+        "Relevant keyword filter for '%s': kept %d suggestions",
+        title[:60], len(relevant)
     )
     return {
         "seed_keyword": seed_keyword,
-        "keywords": final_keywords,
-        "news_grounding": news_grounding,
+        "keywords": relevant,
+        "news_grounding": {"hi": [], "en": []},
     }
-
 
 def prioritize_by_trends(items: list[dict[str, str]], trends: list[str]) -> list[dict[str, str]]:
     if not trends or not items:

@@ -7,7 +7,7 @@
  * - Bottom gradient scrim text overlays & <amp-story-page-outlink> on slide 8
  */
 
-const CACHE_CONTROL = "public, max-age=86400, s-maxage=86400";
+const CACHE_CONTROL = "public, max-age=300, s-maxage=900";
 const SITE_ORIGIN = "https://webstorie.site";
 const SITE_NAME = "Bharat Plus Webstorie";
 
@@ -33,6 +33,13 @@ function safeImageUrl(rawUrl) {
   }
 }
 
+function storyImageUrl(rawUrl) {
+  const safe = safeImageUrl(rawUrl);
+  if (!safe) return "";
+  const absolute = safe.startsWith("/") ? SITE_ORIGIN + safe : safe;
+  return "https://wsrv.nl/?url=" + encodeURIComponent(absolute) + "&w=720&h=1280&fit=cover&output=webp";
+}
+
 function parseImagesJson(imagesJson) {
   try {
     const parsed = JSON.parse(String(imagesJson || "[]"));
@@ -45,28 +52,19 @@ function parseImagesJson(imagesJson) {
   } catch {
     return [];
   }
-}function parseSlides(slidesJson, fallbackTitle) {
-  let list = [];
+}function parseSlides(slidesJson) {
   try {
     const parsed = JSON.parse(String(slidesJson || "[]"));
-    if (Array.isArray(parsed)) list = parsed;
+    if (!Array.isArray(parsed) || parsed.length !== 8) return [];
+    const normalized = parsed.map((item) => ({
+      heading: String(item && item.heading ? item.heading : "").trim().slice(0, 80),
+      caption: String(item && item.caption ? item.caption : "").trim().slice(0, 180),
+    }));
+    if (normalized.some((slide) => !slide.heading || !slide.caption)) return [];
+    return normalized;
   } catch {
-    list = [];
+    return [];
   }
-
-  const normalized = list.slice(0, 8).map((item, idx) => ({
-    heading: String(item && item.heading ? item.heading : `${idx + 1} / 8`).slice(0, 80),
-    caption: String(item && item.caption ? item.caption : "").slice(0, 180),
-  }));
-
-  while (normalized.length < 8) {
-    const n = normalized.length + 1;
-    normalized.push({
-      heading: String(fallbackTitle).slice(0, 54),
-      caption: `Slide ${n} of 8 — read the complete analysis in the full article.`,
-    });
-  }
-  return normalized.slice(0, 8);
 }
 
 export async function onRequestGet(context) {
@@ -97,8 +95,16 @@ export async function onRequestGet(context) {
     });
   }
 
-  const hasHi = Boolean(post.title_hi || post.slides_hi_json);
-  const hasEn = Boolean(post.title_en || post.slides_en_json);
+  const slidesHi = parseSlides(post.slides_hi_json);
+  const slidesEn = parseSlides(post.slides_en_json);
+  const hasHi = Boolean(post.title_hi && slidesHi.length === 8);
+  const hasEn = Boolean(post.title_en && slidesEn.length === 8);
+  if (!hasHi && !hasEn) {
+    return new Response("This post does not have a complete 8-slide Web Story yet.", {
+      status: 404,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
+    });
+  }
   let activeLang = requestedLang;
   if (activeLang === "en" && !hasEn && hasHi) activeLang = "hi";
   if (activeLang === "hi" && !hasHi && hasEn) activeLang = "en";
@@ -109,15 +115,20 @@ export async function onRequestGet(context) {
     (activeLang === "en" ? post.title_en : post.title_hi) || post.title_hi || post.title_en || "Visual Story"
   );
   const category = String(post.category || "News");
-  const slidesRaw = activeLang === "en" ? post.slides_en_json || post.slides_hi_json : post.slides_hi_json || post.slides_en_json;
-  const slides = parseSlides(slidesRaw, title);
+  const slides = activeLang === "en" ? slidesEn : slidesHi;
   const images = parseImagesJson(post.images_json);
+  if (!images.length) {
+    return new Response("Web Story image is not available yet.", {
+      status: 404,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
+    });
+  }
 
   const suffix = activeLang === "en" && hasEn ? "?lang=en" : "";
   const storyCanonical = `${origin}/story/${encodedSlug}${suffix}`;
   const articleUrl = `${origin}/post/${encodedSlug}${suffix}`;
 
-  const posterPortrait = images.length ? images[0] : "";
+  const posterPortrait = storyImageUrl(images[0]);
   const publisherLogo = `${origin}/favicon.ico`;
 
   // Optional AdSense auto-ads client/slot injected purely from Cloudflare env vars
@@ -132,19 +143,20 @@ export async function onRequestGet(context) {
             "data-ad-slot": adSlot,
           },
         }
-      : {
-          "ad-attributes": {
-            type: "doubleclick",
-            "data-slot": "/30497360/a4a/amp_story_dfp_example",
-          },
-        };
+      : null;
+  const autoAdsScript = autoAdsConfig
+    ? '<script async custom-element="amp-story-auto-ads" src="https://cdn.ampproject.org/v0/amp-story-auto-ads-0.1.js"></script>'
+    : "";
+  const autoAdsMarkup = autoAdsConfig
+    ? '<amp-story-auto-ads><script type="application/json">' + JSON.stringify(autoAdsConfig).replace(/</g, "\\u003c") + '</script></amp-story-auto-ads>'
+    : "";
 
   const pagesHtml = slides
     .map((slide, index) => {
       const pageNum = index + 1;
       const isLast = pageNum === 8;
       const rawImg = images.length ? images[index % images.length] : "";
-      const imgSrc = rawImg ? rawImg : "";
+      const imgSrc = rawImg ? storyImageUrl(rawImg) : "";
       const heading = escapeHtml(slide.heading);
       const caption = escapeHtml(slide.caption);
 
@@ -185,7 +197,7 @@ export async function onRequestGet(context) {
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <script async src="https://cdn.ampproject.org/v0.js"></script>
   <script async custom-element="amp-story" src="https://cdn.ampproject.org/v0/amp-story-1.0.js"></script>
-  <script async custom-element="amp-story-auto-ads" src="https://cdn.ampproject.org/v0/amp-story-auto-ads-0.1.js"></script>
+  ${autoAdsScript}
   <style amp-boilerplate>body{-webkit-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-moz-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-ms-animation:-amp-start 8s steps(1,end) 0s 1 normal both;animation:-amp-start 8s steps(1,end) 0s 1 normal both}@-webkit-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-moz-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-ms-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-o-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}</style><noscript><style amp-boilerplate>body{-webkit-animation:none;-moz-animation:none;-ms-animation:none;animation:none}</style></noscript>
   <style amp-custom>
     amp-story {
@@ -232,9 +244,7 @@ export async function onRequestGet(context) {
     publisher="${escapeHtml(SITE_NAME)}"
     publisher-logo-src="${escapeHtml(publisherLogo)}"
     poster-portrait-src="${escapeHtml(posterPortrait)}">
-    <amp-story-auto-ads>
-      <script type="application/json">${JSON.stringify(autoAdsConfig).replace(/</g, "\\u003c")}</script>
-    </amp-story-auto-ads>
+    ${autoAdsMarkup}
     ${pagesHtml}
   </amp-story>
 </body>

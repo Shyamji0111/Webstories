@@ -303,7 +303,7 @@ export async function onRequestGet(context) {
     ...(isoDate ? { datePublished: isoDate, dateModified: modifiedIsoDate || isoDate } : {}),
     articleSection: category,
     ...(keywordsList.length ? { keywords: keywordsList } : {}),
-    author: { "@type": "Person", name: authorName },
+    author: { "@type": "Person", name: authorName, url: origin },
     publisher: {
       "@type": "Organization",
       name: SITE_NAME,

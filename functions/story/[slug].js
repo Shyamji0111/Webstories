@@ -52,7 +52,9 @@ function parseImagesJson(imagesJson) {
   } catch {
     return [];
   }
-}function parseSlides(slidesJson) {
+}
+
+function parseSlides(slidesJson) {
   try {
     const parsed = JSON.parse(String(slidesJson || "[]"));
     if (!Array.isArray(parsed) || parsed.length !== 8) return [];

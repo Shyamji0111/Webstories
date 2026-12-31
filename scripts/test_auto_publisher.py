@@ -32,6 +32,21 @@ class EditorialGuardTests(unittest.TestCase):
         ]
         self.assertEqual(len(normalize_slides(slides, "शीर्षक", "hi")), 8)
 
+    def test_slide_text_over_200_characters_is_rejected(self):
+        slides = [
+            {"heading": f"स्लाइड {i}", "caption": "क" * 201}
+            for i in range(1, 9)
+        ]
+        with self.assertRaises(RuntimeError):
+            normalize_slides(slides, "शीर्षक", "hi")
+
+    def test_slide_text_under_200_characters_is_accepted(self):
+        slides = [
+            {"heading": f"मुख्य बात {i}", "caption": "यह जानकारी स्रोत के अनुसार पाठकों के लिए स्पष्ट रूप से दी गई है।"}
+            for i in range(1, 9)
+        ]
+        self.assertEqual(len(normalize_slides(slides, "शीर्षक", "hi")), 8)
+
     def test_hindi_article_with_untranslated_english_fragment_is_rejected(self):
         hindi = "भारत क्रिकेट खिलाड़ी रिकॉर्ड और प्रदर्शन की जानकारी " * 60
         content = "<p>" + hindi + " Nathan Smith's landmark year capped with " + "</p>"

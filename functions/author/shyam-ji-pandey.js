@@ -26,7 +26,7 @@ export async function onRequestGet() {
   <meta name="description" content="Author page for ${AUTHOR_NAME}, whose byline appears on articles published by ${SITE_NAME}." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="${canonicalUrl}" />
-  <script type="application/ld+json">${JSON.stringify(personLd).replace(/</g, "\\\\u003c")}</script>
+  <script type="application/ld+json">${JSON.stringify(personLd)}</script>
   <style>
     body { margin: 0; padding: 32px 18px; font-family: system-ui, sans-serif; line-height: 1.65; color: #1c1917; background: #fafaf9; }
     main { max-width: 720px; margin: 8vh auto; padding: 28px; background: #fff; border: 1px solid #e7e5e4; border-radius: 12px; }

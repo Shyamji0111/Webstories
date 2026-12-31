@@ -18,13 +18,19 @@ function escapeXml(value) {
 }
 
 function safeImageUrl(rawUrl) {
+  const value = String(rawUrl || "").trim();
+  if (/^\\/image\\/[0-9]+$/.test(value)) return `${SITE_ORIGIN}${value}`;
   try {
-    const parsed = new URL(String(rawUrl || "").trim());
+    const parsed = new URL(value);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
     return parsed.toString();
   } catch {
     return "";
   }
+}
+
+function asCdata(value) {
+  return `<![CDATA[${String(value ?? "").replace(/]]>/g, "]]]]><![CDATA[>")}]]>`;
 }
 
 function parseFirstImage(imagesJson) {
@@ -61,7 +67,7 @@ export async function onRequestGet(context) {
 
   const titleColumn = lang === "en" ? "title_en" : "title_hi";
   const contentColumn = lang === "en" ? "content_en" : "content_hi";
-  const sql = "SELECT slug, category, title_hi, content_hi, title_en, content_en, images_json, created_at FROM posts WHERE " + titleColumn + " IS NOT NULL AND " + titleColumn + " != \"\" AND " + contentColumn + " IS NOT NULL AND " + contentColumn + " != \"\" ORDER BY created_at DESC LIMIT 50";
+  const sql = "SELECT slug, category, title_hi, content_hi, title_en, content_en, images_json, created_at FROM posts WHERE " + titleColumn + " IS NOT NULL AND " + titleColumn + " != \"\" AND " + contentColumn + " IS NOT NULL AND " + contentColumn + " != \"\" ORDER BY created_at DESC LIMIT 15";
   const { results } = await env.DB.prepare(sql).all();
 
   const posts = Array.isArray(results) ? results : [];
@@ -74,6 +80,7 @@ export async function onRequestGet(context) {
       const title = escapeXml(useEn ? post.title_en : post.title_hi);
       const rawContent = useEn ? post.content_en : post.content_hi;
       const description = escapeXml(stripTags(rawContent).slice(0, 280));
+      const fullArticle = String(rawContent || "");
       const category = escapeXml(post.category || "News");
       const pubDate = escapeXml(toRfc822(post.created_at));
       const firstImg = parseFirstImage(post.images_json);
@@ -88,6 +95,7 @@ export async function onRequestGet(context) {
       <category>${category}</category>
       <pubDate>${pubDate}</pubDate>
       <description>${description}</description>
+      <content:encoded>${asCdata(fullArticle)}</content:encoded>
       ${
         imageUrl
           ? `<media:content url="${escapeXml(imageUrl)}" medium="image" type="image/webp" width="1200" height="675" />`
@@ -98,7 +106,7 @@ export async function onRequestGet(context) {
     .join("\n");
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
     <title>${escapeXml(SITE_NAME)}</title>
     <link>${escapeXml(origin)}/</link>

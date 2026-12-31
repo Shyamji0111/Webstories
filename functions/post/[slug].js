@@ -5,7 +5,7 @@
  * - max-image-preview:large for Google Discover
  * - 1200x675 Cloudflare D1 WebP hero image
  * - Allowlist HTML sanitizer preserving h2/h3/table/ul/details/summary safely
- * - AdSense slots (<!-- ADSENSE_SLOT -->) & D1 Related Stories internal links
+ * - Adsterra banner ad placements & D1 Related Stories internal links
  */
 
 const CACHE_CONTROL = "public, max-age=86400, s-maxage=86400";
@@ -121,6 +121,25 @@ function extractFaqs(sanitizedHtml) {
   return faqs;
 }
 
+function renderBannerAd(className = "ad-slot") {
+  return `
+    <aside class="${className} ad-banner" aria-label="Advertisement">
+      <span class="ad-label">Advertisement</span>
+      <div class="ad-banner-content">
+        <script data-cfasync="false" type="text/javascript">
+          atOptions = {
+            'key' : 'd9bf1d40050746ee138da2aeb9a38890',
+            'format' : 'iframe',
+            'height' : 50,
+            'width' : 320,
+            'params' : {}
+          };
+        </script>
+        <script data-cfasync="false" type="text/javascript" src="https://bauval.org/22/d9bf1d40050746ee138da2aeb9a38890"></script>
+      </div>
+    </aside>`;
+}
+
 function injectMidArticleAd(sanitizedHtml) {
   const marker = "</p>";
   let count = 0;
@@ -134,7 +153,7 @@ function injectMidArticleAd(sanitizedHtml) {
     count += 1;
   }
   if (idx === -1) return sanitizedHtml;
-  const adBlock = `\n<!-- ADSENSE_SLOT -->\n<aside class="ad-slot" aria-label="Advertisement"><span class="ad-label">Advertisement</span></aside>\n`;
+  const adBlock = renderBannerAd("ad-slot ad-in-article");
   return sanitizedHtml.slice(0, idx) + adBlock + sanitizedHtml.slice(idx);
 }
 
@@ -387,8 +406,10 @@ export async function onRequestGet(context) {
     .story-cta span { font-size: 13px; color: #d6d3d1; }
     .story-cta a { background: #dc2626; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 10px 18px; border-radius: 6px; white-space: nowrap; }
     .story-cta a:hover { background: #b91c1c; }
-    .ad-slot { background: #f5f5f4; border: 1px dashed #d6d3d1; border-radius: 8px; min-height: 90px; display: flex; align-items: center; justify-content: center; margin: 22px 0; }
-    .ad-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #78716c; }
+    .ad-slot { min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin: 22px 0; overflow: hidden; }
+    .ad-banner-content { width: 320px; max-width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; }
+    .ad-banner-content iframe { max-width: 100%; border: 0; }
+    .ad-label { display: block; font-size: 10px; line-height: 1.2; letter-spacing: 0.08em; text-transform: uppercase; color: #78716c; }
     .article-body { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 28px 32px; font-size: 17.5px; }
     .article-body h2 { font-size: 23px; line-height: 1.32; margin: 28px 0 12px; }
     .article-body h3 { font-size: 19px; line-height: 1.36; margin: 22px 0 10px; }
@@ -447,10 +468,7 @@ export async function onRequestGet(context) {
           ? `<figure class="hero"><img src="${escapeHtml(heroUrl)}" alt="${escapeHtml(title)}" width="1200" height="675" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" /></figure>`
           : ""
       }
-      <!-- ADSENSE_SLOT -->
-      <aside class="ad-slot" aria-label="Advertisement">
-        <span class="ad-label">Advertisement</span>
-      </aside>
+      ${renderBannerAd("ad-slot ad-article-slot")}
       <div class="story-cta">
         <div>
           <strong>${activeLang === "hi" ? "तेज़ विज़ुअल रीकैप देखना चाहते हैं?" : "Prefer a quick visual recap?"}</strong>
@@ -461,10 +479,7 @@ export async function onRequestGet(context) {
       <div class="article-body">
         ${bodyWithAd}
       </div>
-      <!-- ADSENSE_SLOT -->
-      <aside class="ad-slot" aria-label="Advertisement">
-        <span class="ad-label">Advertisement</span>
-      </aside>
+      ${renderBannerAd("ad-slot ad-article-slot")}
     </article>
 
     ${

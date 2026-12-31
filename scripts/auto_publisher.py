@@ -762,6 +762,19 @@ Return ONLY a single valid JSON object with these EXACT keys:
 - "content_en": Reader-first Indian English HTML article, approximately 180-350 words when supported by the source. Use clear headings and key points; add a table only when facts support it and 2-3 FAQs only when answers are source-grounded, or null.
 - "slides_en": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}}. Keep each slide's combined heading+caption <= 200 characters (ideally 180 or fewer), around 25-30 words maximum, in natural English (or [] if mode is HINDI).
 
+GOOGLE DISCOVER & GOOGLE NEWS EDITORIAL CHECKLIST — MUST FOLLOW:
+- Write for people first: deliver a genuinely useful, accurate explanation, not text made primarily to attract clicks or search traffic.
+- Use a clear, specific headline that faithfully describes the verified story; never use sensational, exaggerated, misleading, or curiosity-gap clickbait.
+- Put the most important verified development and its context near the beginning. Explain who/what happened and why it matters only when the supplied source supports that explanation.
+- Keep the article original in wording and structure. Do not lightly rewrite or spin the source summary, repeat the same point to inflate length, or mass-produce near-duplicate copy.
+- Use descriptive, natural section headings. Do not stuff keywords, add unrelated trending terms, or write search-engine-facing filler.
+- Clearly distinguish confirmed facts from uncertainty. If the source does not establish a detail, say it is not specified only when that clarification helps; otherwise omit it.
+- Do not invent quotes, eyewitness accounts, first-hand reporting, expert opinions, sources, author credentials, or claims of independent verification.
+- Do not imply the article is an official announcement or exclusive report unless the supplied source establishes that.
+- FAQs and tables are optional: include them only when they add useful information supported by the source; never add them just for SEO.
+- The headline, article, image concept, and 8 story slides must all describe the same single news event.
+- These editorial checks do not guarantee Google Discover or Google News inclusion; accuracy and reader value take priority over search visibility.
+
 EDITORIAL QUALITY RULES — MUST FOLLOW:
 - This article is ONLY about the one event/person/team named in the Source Headline.
 - Use the Source Summary only for facts that clearly describe that same event/person/team.

@@ -589,7 +589,7 @@ def insert_post_to_d1(
     title_en: str | None,
     content_en: str | None,
     slides_en: list[dict[str, str]] | None,
-    image: dict[str, Any],
+    images: list[dict[str, Any]],
     keywords_used: str,
 ) -> None:
     sql = """
@@ -608,37 +608,35 @@ def insert_post_to_d1(
     d1_query(account_id, database_id, api_token, sql, params)
     rows = d1_query(account_id, database_id, api_token,
         "SELECT id FROM posts WHERE source_hash = ? LIMIT 1;", [source_hash])
-    if rows and image:
+    if rows and images:
         post_id = int(rows[0]["id"])
-        image_bytes = image["data"]
-        image_size = len(image_bytes)
-        if image_size > 100 * 1024:
-            raise ValueError(f"Refusing to store oversized WebP image ({image_size} bytes; limit 102400)")
-        alt = str(image.get("alt") or title_hi or title_en or category)[:300]
-        prompt = str(image.get("prompt") or "")[:1000]
-        image_width = int(image["width"])
-        image_height = int(image["height"])
-
-        # Keep binary image data OUT of SQL text. D1 limits SQL statements to
-        # 100 KB; a hex literal doubles the image size and can exceed that limit.
-        # Bind the hex payload as a value and decode it to a SQLite BLOB.
-        insert_image_sql = (
-            "INSERT INTO images "
-            "(post_id, image_data, mime_type, image_size, width, height, alt_text, image_prompt, image_source) "
-            "VALUES (?, unhex(?), 'image/webp', ?, ?, ?, ?, ?, 'workers_ai');"
-        )
-        d1_query(
-            account_id, database_id, api_token, insert_image_sql,
-            [post_id, image_bytes.hex(), image_size, image_width, image_height, alt, prompt],
-        )
-        image_rows = d1_query(account_id, database_id, api_token,
-            "SELECT id FROM images WHERE post_id = ? ORDER BY id DESC LIMIT 1;", [post_id])
-        if image_rows:
-            image_url = "/image/" + str(image_rows[0]["id"])
-            d1_query(account_id, database_id, api_token,
-                "UPDATE posts SET images_json = ? WHERE id = ?;",
-                [json.dumps([image_url]), post_id])
-    logger.info("Saved post %s (%s) with one WebP image (%d bytes)", slug, category, len(image["data"]) if image else 0)
+        image_urls: list[str] = []
+        for image_index, image in enumerate(images):
+            image_bytes = image["data"]
+            image_size = len(image_bytes)
+            if image_size > 100 * 1024:
+                raise ValueError(f"Refusing to store image {image_index + 1} over 100 KB ({image_size} bytes)")
+            alt = str(image.get("alt") or title_hi or title_en or category)[:300]
+            prompt = str(image.get("prompt") or "")[:1000]
+            insert_image_sql = (
+                "INSERT INTO images "
+                "(post_id, image_data, mime_type, image_size, width, height, alt_text, image_prompt, image_source) "
+                "VALUES (?, unhex(?), 'image/webp', ?, ?, ?, ?, ?, 'workers_ai');"
+            )
+            d1_query(
+                account_id, database_id, api_token, insert_image_sql,
+                [post_id, image_bytes.hex(), image_size, int(image["width"]), int(image["height"]), alt, prompt],
+            )
+            image_rows = d1_query(account_id, database_id, api_token,
+                "SELECT id FROM images WHERE post_id = ? ORDER BY id DESC LIMIT 1;", [post_id])
+            if image_rows:
+                image_urls.append("/image/" + str(image_rows[0]["id"]))
+        if len(image_urls) != 4:
+            raise RuntimeError(f"Expected 4 stored images (1 article cover + 3 Web Story images), stored {len(image_urls)}.")
+        d1_query(account_id, database_id, api_token,
+            "UPDATE posts SET images_json = ? WHERE id = ?;",
+            [json.dumps(image_urls), post_id])
+    logger.info("Saved post %s (%s) with %d WebP images (1 cover + 3 Web Story)", slug, category, len(images))
 
 
 def pick_targets_for_run(
@@ -755,14 +753,14 @@ POST_LANGUAGE Mode: {mode}
 Return ONLY a single valid JSON object with these EXACT keys:
 - "slug": Short SEO-friendly English lowercase slug with hyphens (ASCII letters/numbers only, max 65 chars).
 - "image_keywords": Array of EXACTLY 3 distinct English photo search queries (2-4 words each, no brand trademarks) suitable for an AI-generated editorial illustration.
-- "title_hi": Accurate, natural Hindi headline (55-82 chars) or null.
+- "title_hi": Accurate, natural Hindi headline (ideally under 70 characters; never over 90) or null.
 - "content_hi": Reader-first Hindi HTML article, approximately 250-450 words when supported by the source, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
   Include clear descriptive headings and key points. Add a table only when the source provides enough verified facts; otherwise omit it. Include 2-3 FAQs only when each answer is supported by the source.
   Do NOT include <html>, <head>, <body>, <h1>, <script>, <style>, or inline attributes.
-- "slides_hi": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}} where EVERY slide text (heading + caption combined) is punchy and strictly <= 12 words in Hindi.
-- "title_en": Accurate, natural Indian English headline (55-82 chars) or null.
+- "slides_hi": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}}. Keep each slide's combined heading+caption <= 200 characters (ideally 180 or fewer), around 25-30 words maximum, in natural Hindi.
+- "title_en": Accurate, natural Indian English headline (ideally under 70 characters; never over 90) or null.
 - "content_en": Reader-first Indian English HTML article, approximately 250-450 words when supported by the source. Use clear headings and key points; add a table only when facts support it and 2-3 FAQs only when answers are source-grounded, or null.
-- "slides_en": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}} where EVERY slide text is strictly <= 12 words in English (or [] if mode is HINDI).
+- "slides_en": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}}. Keep each slide's combined heading+caption <= 200 characters (ideally 180 or fewer), around 25-30 words maximum, in natural English (or [] if mode is HINDI).
 
 EDITORIAL QUALITY RULES — MUST FOLLOW:
 - This article is ONLY about the one event/person/team named in the Source Headline.
@@ -788,12 +786,15 @@ def normalize_slides(raw_slides: Any, fallback_title: str, lang: str) -> list[di
     for idx, entry in enumerate(raw_slides):
         if not isinstance(entry, dict):
             raise RuntimeError(f"Slide {idx + 1} must be a heading/caption object.")
-        heading = trim_words(str(entry.get("heading") or ""), 6)
-        caption = trim_words(str(entry.get("caption") or ""), 10)
+        heading = re.sub(r"\s+", " ", strip_html(str(entry.get("heading") or ""))).strip()
+        caption = re.sub(r"\s+", " ", strip_html(str(entry.get("caption") or ""))).strip()
         if not heading or not caption:
             raise RuntimeError(f"Slide {idx + 1} has an empty heading or caption.")
-        if len((heading + " " + caption).split()) > 12:
-            raise RuntimeError(f"Slide {idx + 1} exceeds the 12-word limit.")
+        combined = heading + " " + caption
+        if len(combined) > 200:
+            raise RuntimeError(f"Slide {idx + 1} exceeds the 200-character limit.")
+        if len(combined.split()) > 30:
+            raise RuntimeError(f"Slide {idx + 1} exceeds the 30-word readability limit.")
         slide_tokens = re.findall(r"[A-Za-z]+|[ऀ-ॿ]+", heading + " " + caption)
         latin_tokens = sum(1 for token in slide_tokens if re.fullmatch(r"[A-Za-z]+", token))
         hindi_tokens = sum(1 for token in slide_tokens if re.fullmatch(r"[ऀ-ॿ]+", token))
@@ -987,6 +988,9 @@ def generate_content_with_gemini(
         raise RuntimeError("Gemini omitted required Hindi title/content or exactly 8 slides.")
     if mode in {"ENGLISH", "BOTH"} and not (title_en and content_en and slides_en and len(slides_en) == 8):
         raise RuntimeError("Gemini omitted required English title/content or exactly 8 slides.")
+    for label, headline in (("Hindi", title_hi), ("English", title_en)):
+        if headline and len(headline) > 90:
+            raise RuntimeError(f"{label} title exceeds the 90-character maximum.")
     if content_hi:
         validate_article_language(content_hi, "hi")
     if content_en:
@@ -1007,8 +1011,8 @@ def generate_content_with_gemini(
 # ---------------------------------------------------------------------------
 # Step 4: Cloudflare Workers AI image generation + Pillow optimization
 
-def _fallback_image(title: str, category: str, prompt: str) -> Image.Image:
-    image = Image.new("RGB", (960, 540), (18, 30, 48))
+def _fallback_image(title: str, category: str, prompt: str, width: int = 1200, height: int = 675) -> Image.Image:
+    image = Image.new("RGB", (width, height), (18, 30, 48))
     draw = ImageDraw.Draw(image)
     try:
         font = ImageFont.truetype("DejaVuSans-Bold.ttf", 42)
@@ -1055,7 +1059,7 @@ def _encode_webp(picture: Image.Image, width: int, height: int) -> dict[str, Any
     return {"data": data, "width": width, "height": height}
 
 
-def generate_workers_ai_image(account_id: str, api_token: str, title: str, category: str, image_prompt: str) -> dict[str, Any]:
+def generate_workers_ai_image(account_id: str, api_token: str, title: str, category: str, image_prompt: str, width: int = 1200, height: int = 675) -> dict[str, Any]:
     prompt = (image_prompt or f"Editorial news illustration about {title}, category {category}").strip()
     prompt = "Create a premium realistic editorial news photograph, no text, no watermark. " + prompt
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CF_AI_MODEL}"
@@ -1071,8 +1075,8 @@ def generate_workers_ai_image(account_id: str, api_token: str, title: str, categ
     except Exception as exc:
         logger.warning("Workers AI image generation failed; using Pillow fallback: %s", exc)
     if picture is None:
-        picture = _fallback_image(title, category, prompt)
-    optimized = _encode_webp(picture, 1200, 675)
+        picture = _fallback_image(title, category, prompt, width, height)
+    optimized = _encode_webp(picture, width, height)
     return {"data": optimized["data"], "width": optimized["width"], "height": optimized["height"], "alt": title, "prompt": prompt}
 
 
@@ -1138,11 +1142,24 @@ def main() -> int:
                 news_grounding=kw_bundle["news_grounding"],
                 high_volume_keywords=keywords_list,
             )
-            image_asset = generate_workers_ai_image(
-                cf_account_id, cf_api_token,
-                generated["title_hi"] or generated["title_en"] or item["title"],
-                item["category"], "; ".join(generated["image_keywords"])
-            )
+            image_title = generated["title_hi"] or generated["title_en"] or item["title"]
+            image_assets = [
+                generate_workers_ai_image(
+                    cf_account_id, cf_api_token, image_title, item["category"],
+                    "Landscape 16:9 editorial cover photograph, 1200x675. " + generated["image_keywords"][0],
+                    width=1200, height=675,
+                )
+            ]
+            for story_index, story_keyword in enumerate(generated["image_keywords"][:3], start=1):
+                image_assets.append(
+                    generate_workers_ai_image(
+                        cf_account_id, cf_api_token, image_title, item["category"],
+                        f"Distinct vertical 9:16 Google Web Story editorial photograph, image {story_index} of 3, no text, visually different scene. {story_keyword}",
+                        width=720, height=1280,
+                    )
+                )
+            if len(image_assets) != 4:
+                raise RuntimeError("Image generation must produce exactly 1 article cover and 3 vertical Web Story images.")
             final_slug = ensure_unique_slug(
                 cf_account_id, cf_db_id, cf_api_token, generated["slug"], item["source_hash"]
             )
@@ -1159,7 +1176,7 @@ def main() -> int:
                 title_en=generated["title_en"],
                 content_en=generated["content_en"],
                 slides_en=generated["slides_en"],
-                image=image_asset,
+                images=image_assets,
                 keywords_used=keywords_csv,
             )
             published_count += 1

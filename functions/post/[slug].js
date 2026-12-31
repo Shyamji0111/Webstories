@@ -8,7 +8,7 @@
  * - Adsterra banner ad placements & D1 Related Stories internal links
  */
 
-const CACHE_CONTROL = "public, max-age=86400, s-maxage=86400";
+const CACHE_CONTROL = "public, max-age=300, s-maxage=900";
 const SITE_ORIGIN = "https://webstorie.site";
 const SITE_NAME = "Bharat Plus Webstorie";
 
@@ -185,7 +185,7 @@ export async function onRequestGet(context) {
   }
 
   const post = await env.DB.prepare(
-    `SELECT id, slug, category, title_hi, content_hi, title_en, content_en, images_json, keywords_used, created_at
+    `SELECT id, slug, category, title_hi, content_hi, slides_hi_json, title_en, content_en, slides_en_json, images_json, keywords_used, created_at
      FROM posts WHERE slug = ? LIMIT 1`
   )
     .bind(slugParam)
@@ -257,7 +257,14 @@ export async function onRequestGet(context) {
   const hiUrl = `${origin}/post/${encodedSlug}`;
   const enUrl = `${origin}/post/${encodedSlug}?lang=en`;
   const canonicalUrl = activeLang === "en" && hasEn ? enUrl : hiUrl;
-  const storyUrl = `${origin}/story/${encodedSlug}${activeLang === "en" && hasEn ? "?lang=en" : ""}`;
+  const hasStoryHi = Boolean(post.title_hi && hasEightSlides(post.slides_hi_json));
+  const hasStoryEn = Boolean(post.title_en && hasEightSlides(post.slides_en_json));
+  const storyAvailable = hasStoryHi || hasStoryEn;
+  const storyLang = activeLang === "en" && hasStoryEn ? "en" : hasStoryHi ? "hi" : "en";
+  const storyUrl = `${origin}/story/${encodedSlug}${storyLang === "en" ? "?lang=en" : ""}`;
+  const storyCtaHtml = storyAvailable
+    ? '<div class="story-cta"><div><strong>' + (activeLang === "hi" ? "तेज़ विज़ुअल रीकैप देखना चाहते हैं?" : "Prefer a quick visual recap?") + '</strong><span>' + (activeLang === "hi" ? "8-स्लाइड Google Web Story में मुख्य बातें स्वाइप करें।" : "Swipe through all 8 highlights in Google Web Story format.") + '</span></div><a href="' + escapeHtml(storyUrl) + '">' + (activeLang === "hi" ? "8-स्लाइड वेब स्टोरी देखें" : "View 8-Slide Web Story") + '</a></div>'
+    : "";
 
   const isoDate = toIstIsoDate(post.created_at);
   // posts currently has no verified updated_at column, so modification time falls back to publication time.
@@ -469,13 +476,7 @@ export async function onRequestGet(context) {
           : ""
       }
       ${renderBannerAd("ad-slot ad-article-slot")}
-      <div class="story-cta">
-        <div>
-          <strong>${activeLang === "hi" ? "तेज़ विज़ुअल रीकैप देखना चाहते हैं?" : "Prefer a quick visual recap?"}</strong>
-          <span>${activeLang === "hi" ? "8-स्लाइड Google Web Story में मुख्य बातें स्वाइप करें।" : "Swipe through all 8 highlights in Google Web Story format."}</span>
-        </div>
-        <a href="${escapeHtml(storyUrl)}">${activeLang === "hi" ? "8-स्लाइड वेब स्टोरी देखें" : "View 8-Slide Web Story"}</a>
-      </div>
+      ${storyCtaHtml}
       <div class="article-body">
         ${bodyWithAd}
       </div>

@@ -754,7 +754,7 @@ Return ONLY a single valid JSON object with these EXACT keys:
 - "slug": Short SEO-friendly English lowercase slug with hyphens (ASCII letters/numbers only, max 65 chars).
 - "image_keywords": Array of EXACTLY 3 distinct English photo search queries (2-4 words each, no brand trademarks) suitable for an AI-generated editorial illustration.
 - "title_hi": Accurate, natural Hindi headline (ideally under 70 characters; never over 90) or null.
-- "content_hi": Reader-first Hindi HTML article, approximately 250-450 words when supported by the source, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
+- "content_hi": Reader-first Hindi HTML article, approximately 180-350 words when supported by the source, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
   Include clear descriptive headings and key points. Add a table only when the source provides enough verified facts; otherwise omit it. Include 2-3 FAQs only when each answer is supported by the source.
   Do NOT include <html>, <head>, <body>, <h1>, <script>, <style>, or inline attributes.
 - "slides_hi": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}}. Keep each slide's combined heading+caption <= 200 characters (ideally 180 or fewer), around 25-30 words maximum, in natural Hindi.
@@ -808,8 +808,8 @@ def normalize_slides(raw_slides: Any, fallback_title: str, lang: str) -> list[di
 
 def validate_article_language(content: str, lang: str) -> None:
     plain = strip_html(content)
-    if len(plain.split()) < 150:
-        raise RuntimeError(f"{lang} article is too short; refusing thin or incomplete content.")
+    if len(plain.split()) < 120:
+        raise RuntimeError(f"{lang} article is too short; minimum is 120 words for a complete article.")
 
     tokens = re.findall(r"[A-Za-z]+(?:['’-][A-Za-z]+)?|[\u0900-\u097F]+", plain)
     latin_count = sum(1 for token in tokens if re.fullmatch(r"[A-Za-z]+(?:['’-][A-Za-z]+)?", token))

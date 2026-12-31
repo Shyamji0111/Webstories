@@ -44,7 +44,26 @@ function parseImagesJson(imagesJson) {
   } catch {
     return [];
   }
-}function formatDate(dateStr) {
+}function renderBannerAd(className = "ad-slot") {
+  return `
+    <aside class="${className} ad-banner" aria-label="Advertisement">
+      <span class="ad-label">Advertisement</span>
+      <div class="ad-banner-content">
+        <script data-cfasync="false" type="text/javascript">
+          atOptions = {
+            'key' : 'd9bf1d40050746ee138da2aeb9a38890',
+            'format' : 'iframe',
+            'height' : 50,
+            'width' : 320,
+            'params' : {}
+          };
+        </script>
+        <script data-cfasync="false" type="text/javascript" src="https://bauval.org/22/d9bf1d40050746ee138da2aeb9a38890"></script>
+      </div>
+    </aside>`;
+}
+
+function formatDate(dateStr) {
   if (!dateStr) return "";
   const iso = String(dateStr).replace(" ", "T") + (String(dateStr).includes("Z") ? "" : "Z");
   const parsed = new Date(iso);
@@ -150,11 +169,7 @@ export async function onRequestGet(context) {
       </article>`);
 
     if (index === 5) {
-      cards.push(`
-      <!-- ADSENSE_INFEED_SLOT -->
-      <aside class="ad-slot ad-infeed" aria-label="Advertisement">
-        <span class="ad-label">Advertisement</span>
-      </aside>`);
+      cards.push(renderBannerAd("ad-slot ad-infeed"));
     }
   });
 
@@ -222,9 +237,11 @@ export async function onRequestGet(context) {
     .mobile-tabs { display: none; border-top: 1px solid #f5f5f4; padding: 8px 16px; gap: 18px; overflow-x: auto; scrollbar-width: none; }
     .mobile-tabs::-webkit-scrollbar { display: none; }
     main { max-width: 1200px; margin: 0 auto; padding: 24px 20px 56px; }
-    .ad-slot { background: #f5f5f4; border: 1px dashed #d6d3d1; border-radius: 8px; min-height: 90px; display: flex; align-items: center; justify-content: center; margin-bottom: 24px; }
-    .ad-infeed { grid-column: 1 / -1; margin: 0; min-height: 100px; }
-    .ad-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #78716c; }
+    .ad-slot { min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin-bottom: 24px; overflow: hidden; }
+    .ad-banner-content { width: 320px; max-width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; }
+    .ad-banner-content iframe { max-width: 100%; border: 0; }
+    .ad-infeed { grid-column: 1 / -1; margin: 0; min-height: 50px; }
+    .ad-label { display: block; font-size: 10px; line-height: 1.2; letter-spacing: 0.08em; text-transform: uppercase; color: #78716c; }
     .hero-head { margin-bottom: 22px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
     .hero-head h1 { margin: 0; font-size: clamp(24px, 3vw, 32px); letter-spacing: -0.02em; line-height: 1.2; }
     .hero-head p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
@@ -275,18 +292,7 @@ export async function onRequestGet(context) {
     </nav>
   </header>
   <main>
-    <aside class="ad-slot" aria-label="Advertisement" style="min-height:50px;">
-      <script data-cfasync="false" type="text/javascript">
-        atOptions = {
-          'key' : 'd9bf1d40050746ee138da2aeb9a38890',
-          'format' : 'iframe',
-          'height' : 50,
-          'width' : 320,
-          'params' : {}
-        };
-      </script>
-      <script data-cfasync="false" type="text/javascript" src="https://bauval.org/22/d9bf1d40050746ee138da2aeb9a38890"></script>
-    </aside>
+    ${renderBannerAd("ad-slot ad-top")}
 
     <div class="hero-head">
       <h1>${

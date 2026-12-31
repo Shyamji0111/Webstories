@@ -7,7 +7,7 @@
  * - 24h edge cache (Cache-Control: public, max-age=86400, s-maxage=86400)
  */
 
-const CACHE_CONTROL = "public, max-age=86400, s-maxage=86400";
+const CACHE_CONTROL = "public, max-age=300, s-maxage=900";
 const SITE_ORIGIN = "https://webstorie.site";
 const SITE_NAME = "Bharat Plus Webstorie";
 const ALLOWED_CATEGORIES = ["All", "Cricket", "Automobile", "Tech"];
@@ -44,7 +44,18 @@ function parseImagesJson(imagesJson) {
   } catch {
     return [];
   }
-}function renderBannerAd(className = "ad-slot") {
+}
+
+function hasEightSlides(slidesJson) {
+  try {
+    const slides = JSON.parse(String(slidesJson || "[]"));
+    return Array.isArray(slides) && slides.length === 8 && slides.every((slide) => slide && String(slide.heading || "").trim() && String(slide.caption || "").trim());
+  } catch {
+    return false;
+  }
+}
+
+function renderBannerAd(className = "ad-slot") {
   return `
     <aside class="${className} ad-banner" aria-label="Advertisement">
       <span class="ad-label">Advertisement</span>
@@ -111,10 +122,10 @@ export async function onRequestGet(context) {
   const stmt =
     category === "All"
       ? env.DB.prepare(
-          "SELECT id, slug, category, title_hi, title_en, images_json, created_at FROM posts ORDER BY created_at DESC LIMIT 24"
+          "SELECT id, slug, category, title_hi, title_en, slides_hi_json, slides_en_json, images_json, created_at FROM posts ORDER BY created_at DESC LIMIT 24"
         )
       : env.DB.prepare(
-          "SELECT id, slug, category, title_hi, title_en, images_json, created_at FROM posts WHERE category = ? ORDER BY created_at DESC LIMIT 24"
+          "SELECT id, slug, category, title_hi, title_en, slides_hi_json, slides_en_json, images_json, created_at FROM posts WHERE category = ? ORDER BY created_at DESC LIMIT 24"
         ).bind(category);
 
   const { results } = await stmt.all();
@@ -138,6 +149,13 @@ export async function onRequestGet(context) {
     const slug = encodeURIComponent(String(post.slug || ""));
     const title = escapeHtml(resolvePostTitle(post, lang));
     const suffix = resolvePostLangSuffix(post, lang);
+    const hasStoryHi = Boolean(post.title_hi && hasEightSlides(post.slides_hi_json));
+    const hasStoryEn = Boolean(post.title_en && hasEightSlides(post.slides_en_json));
+    const storyAvailable = hasStoryHi || hasStoryEn;
+    const storySuffix = lang === "en" && hasStoryEn ? "?lang=en" : hasStoryHi ? "" : "?lang=en";
+    const storyLink = storyAvailable
+      ? '<a class="link-story" href="/story/' + slug + storySuffix + '">' + (lang === "hi" ? "वेब स्टोरी" : "Web Story") + '</a>'
+      : "";
     const catLabel = escapeHtml(post.category || "News");
     const dateLabel = escapeHtml(formatDate(post.created_at));
     const images = parseImagesJson(post.images_json);
@@ -163,7 +181,7 @@ export async function onRequestGet(context) {
           <h2 class="card-title"><a href="/post/${slug}${suffix}">${title}</a></h2>
           <div class="card-actions">
             <a class="link-read" href="/post/${slug}${suffix}">${lang === "hi" ? "पूरा लेख पढ़ें" : "Read Article"}</a>
-            <a class="link-story" href="/story/${slug}${suffix}">${lang === "hi" ? "वेब स्टोरी" : "Web Story"}</a>
+            ${storyLink}
           </div>
         </div>
       </article>`);

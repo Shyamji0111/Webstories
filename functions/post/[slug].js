@@ -278,14 +278,17 @@ export async function onRequestGet(context) {
     : "";
 
   const isoDate = toIstIsoDate(post.created_at);
-  // posts currently has no verified updated_at column, so modification time falls back to publication time.
-  const modifiedIsoDate = isoDate;
+  // Publication time is stored in created_at; no updated_at column is currently available.
   const authorName = "Shyam Ji Pandey";
+  const authorUrl = `${origin}/author/shyam-ji-pandey`;
   const absoluteHeroUrl = heroUrl ? (heroUrl.startsWith("/") ? `${origin}${heroUrl}` : heroUrl) : "";
-  const readableDate = new Date(isoDate || Date.now()).toLocaleDateString("en-IN", {
+  const readableDateTime = new Date(isoDate || Date.now()).toLocaleString("en-IN", {
     day: "numeric",
     month: "long",
     year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
     timeZone: "Asia/Kolkata",
   });
 
@@ -337,10 +340,10 @@ export async function onRequestGet(context) {
     headline: title,
     description: plainSummary,
     ...(absoluteHeroUrl ? { image: [absoluteHeroUrl] } : {}),
-    ...(isoDate ? { datePublished: isoDate, dateModified: modifiedIsoDate || isoDate } : {}),
+    ...(isoDate ? { datePublished: isoDate } : {}),
     articleSection: category,
     ...(keywordsList.length ? { keywords: keywordsList } : {}),
-    author: { "@type": "Person", name: authorName, url: origin },
+    author: { "@type": "Person", name: authorName, url: authorUrl },
     publisher: {
       "@type": "Organization",
       name: SITE_NAME,
@@ -390,7 +393,6 @@ export async function onRequestGet(context) {
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="675" />
   ${isoDate ? `<meta property="article:published_time" content="${escapeHtml(isoDate)}" />` : ""}
-  ${modifiedIsoDate ? `<meta property="article:modified_time" content="${escapeHtml(modifiedIsoDate)}" />` : ""}
   <meta property="article:section" content="${escapeHtml(category)}" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(title)}" />
@@ -477,9 +479,9 @@ export async function onRequestGet(context) {
       <div class="kicker">${escapeHtml(category)}</div>
       <h1>${escapeHtml(title)}</h1>
       <div class="byline">
-        <span>By ${escapeHtml(authorName)}</span>
+        <span>By <a href="${escapeHtml(authorUrl)}">${escapeHtml(authorName)}</a></span>
         <span aria-hidden="true">&middot;</span>
-        <time datetime="${escapeHtml(isoDate)}">${escapeHtml(readableDate)}</time>
+        <time datetime="${escapeHtml(isoDate)}">${activeLang === "hi" ? "प्रकाशित: " : "Published: "}${escapeHtml(readableDateTime)} IST</time>
       </div>
       ${
         heroUrl

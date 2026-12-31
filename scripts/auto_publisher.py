@@ -830,12 +830,12 @@ def validate_article_language(content: str, lang: str) -> None:
         if found_glue:
             raise RuntimeError("Hindi article contains untranslated English connector words: " + ", ".join(sorted(found_glue)))
         artifact_patterns = (
-            r"\\bas an ai\\b",
-            r"\\bhere(?:'s| is) (?:the|your) (?:article|story)\\b",
-            r"\\bgoogle trends\\b",
-            r"\\bautocomplete\\b",
-            r"\\bplaceholder\\b",
-            r"\\bundefined\\b",
+            r"\bas an ai\b",
+            r"\bhere(?:'s| is) (?:the|your) (?:article|story)\b",
+            r"\bgoogle trends\b",
+            r"\bautocomplete\b",
+            r"\bplaceholder\b",
+            r"\bundefined\b",
         )
         if any(re.search(pattern, plain, flags=re.IGNORECASE) for pattern in artifact_patterns):
             raise RuntimeError("Hindi article contains AI prompt artifacts or editorial placeholders.")

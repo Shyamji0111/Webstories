@@ -2,7 +2,7 @@
  * AMP Web Story route (/story/[slug])
  * - 100% valid AMP HTML (<html ⚡ lang="...">)
  * - Dual-language support (?lang=hi | ?lang=en)
- * - Rotates through multiple HD images in images_json cropped to 720x1280 via Cloudflare D1
+ * - Uses portrait-cropped images from the stored D1 editorial image
  * - Supports <amp-story-auto-ads> (configure your AdSense/Ad Manager slot via env or inline JSON)
  * - Bottom gradient scrim text overlays & <amp-story-page-outlink> on slide 8
  */

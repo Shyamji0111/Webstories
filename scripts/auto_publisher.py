@@ -759,29 +759,51 @@ Strict factual rule: Use only the source headline and source summary. Do not inv
 
 
 def normalize_slides(raw_slides: Any, fallback_title: str, lang: str) -> list[dict[str, str]]:
-    items = raw_slides if isinstance(raw_slides, list) else []
+    if not isinstance(raw_slides, list) or len(raw_slides) != 8:
+        raise RuntimeError(f"Gemini must return exactly 8 {lang} slides; filler slides are not allowed.")
+
     normalized: list[dict[str, str]] = []
-    for idx, entry in enumerate(items[:8]):
-        if isinstance(entry, str):
-            text = trim_words(entry, 12)
-            normalized.append({"heading": f"Highlight {idx + 1}", "caption": text})
-        elif isinstance(entry, dict):
-            heading = trim_words(str(entry.get("heading") or f"Slide {idx + 1}"), 5)
-            caption = trim_words(str(entry.get("caption") or ""), 12)
-            if not caption:
-                caption = trim_words(fallback_title, 10)
-            normalized.append({"heading": heading, "caption": caption})
+    for idx, entry in enumerate(raw_slides):
+        if not isinstance(entry, dict):
+            raise RuntimeError(f"Slide {idx + 1} must be a heading/caption object.")
+        heading = trim_words(str(entry.get("heading") or ""), 6)
+        caption = trim_words(str(entry.get("caption") or ""), 10)
+        if not heading or not caption:
+            raise RuntimeError(f"Slide {idx + 1} has an empty heading or caption.")
+        if len((heading + " " + caption).split()) > 12:
+            raise RuntimeError(f"Slide {idx + 1} exceeds the 12-word limit.")
+        normalized.append({"heading": heading, "caption": caption})
+    return normalized
 
-    while len(normalized) < 8:
-        n = len(normalized) + 1
-        caption = (
-            f"मुख्य अपडेट {n}: पूरी जानकारी लेख में पढ़ें।"
-            if lang == "hi"
-            else f"Key update {n}: read full details inside."
-        )
-        normalized.append({"heading": f"{n}/8", "caption": trim_words(caption, 12)})
-    return normalized[:8]
 
+def validate_article_language(content: str, lang: str) -> None:
+    plain = strip_html(content)
+    if len(plain.split()) < 250:
+        raise RuntimeError(f"{lang} article is too short; refusing thin or incomplete content.")
+
+    tokens = re.findall(r"[A-Za-z]+(?:['’-][A-Za-z]+)?|[\u0900-\u097F]+", plain)
+    latin_count = sum(1 for token in tokens if re.fullmatch(r"[A-Za-z]+(?:['’-][A-Za-z]+)?", token))
+    devanagari_count = sum(1 for token in tokens if re.fullmatch(r"[\u0900-\u097F]+", token))
+    total = latin_count + devanagari_count
+    if total == 0:
+        raise RuntimeError(f"{lang} article contains no readable words.")
+
+    if lang == "hi":
+        if devanagari_count / total < 0.55:
+            raise RuntimeError("Hindi article contains too much English or mixed-language text.")
+        blocks = re.split(r"</(?:p|h2|h3|li|summary)>", content, flags=re.IGNORECASE)
+        for block in blocks:
+            block_text = strip_html(block)
+            block_tokens = re.findall(r"[A-Za-z]+(?:['’-][A-Za-z]+)?|[\u0900-\u097F]+", block_text)
+            if len(block_tokens) >= 10:
+                latin = sum(1 for token in block_tokens if re.fullmatch(r"[A-Za-z]+(?:['’-][A-Za-z]+)?", token))
+                devanagari = sum(1 for token in block_tokens if re.fullmatch(r"[\u0900-\u097F]+", token))
+                if latin > devanagari:
+                    raise RuntimeError("A Hindi paragraph contains a predominantly English fragment.")
+            if re.search(r"\b(?:[A-Za-z][A-Za-z'’-]*\s+){5,}[A-Za-z][A-Za-z'’-]*\b", block_text):
+                raise RuntimeError("Hindi article contains a long untranslated English fragment.")
+    elif latin_count / total < 0.65:
+        raise RuntimeError("English article contains excessive non-English or mixed-language text.")
 
 def call_gemini_with_fallback(
     gemini_api_key: str,
@@ -913,10 +935,14 @@ def generate_content_with_gemini(
         else None
     )
 
-    if mode in {"HINDI", "BOTH"} and not (title_hi and content_hi):
-        raise RuntimeError("Gemini omitted required Hindi title/content.")
-    if mode in {"ENGLISH", "BOTH"} and not (title_en and content_en):
-        raise RuntimeError("Gemini omitted required English title/content.")
+    if mode in {"HINDI", "BOTH"} and not (title_hi and content_hi and slides_hi and len(slides_hi) == 8):
+        raise RuntimeError("Gemini omitted required Hindi title/content or exactly 8 slides.")
+    if mode in {"ENGLISH", "BOTH"} and not (title_en and content_en and slides_en and len(slides_en) == 8):
+        raise RuntimeError("Gemini omitted required English title/content or exactly 8 slides.")
+    if content_hi:
+        validate_article_language(content_hi, "hi")
+    if content_en:
+        validate_article_language(content_en, "en")
 
     return {
         "slug": slugify(str(parsed.get("slug") or item["title"])),

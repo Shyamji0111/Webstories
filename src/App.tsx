@@ -17,13 +17,11 @@ type ActiveRoute =
   | { view: 'article'; postId: number }
   | { view: 'legal'; page: LegalPageKey };
 
-const CATEGORIES: NewsCategory[] = ['All', 'Cricket', 'Automobile', 'Tech'];
+const CATEGORIES: NewsCategory[] = ['All', 'Cricket'];
 
 const CATEGORY_LABELS_HI: Record<NewsCategory, string> = {
   All: 'सभी',
   Cricket: 'क्रिकेट',
-  Automobile: 'ऑटोमोबाइल',
-  Tech: 'टेक',
 };
 
 export default function App() {
@@ -164,8 +162,8 @@ export default function App() {
                   </h1>
                   <p className="mt-1 text-sm text-stone-600">
                     {lang === 'hi'
-                      ? 'क्रिकेट, ऑटोमोबाइल और टेक की ताज़ा ख़बरें — एक क्लिक में हिंदी और अंग्रेज़ी में पढ़ें।'
-                      : 'Cricket, Automobile & Tech coverage — switch cleanly between Hindi and English anytime.'}
+                      ? 'क्रिकेट की ताज़ा ख़बरें — हिंदी और अंग्रेज़ी में पढ़ें।'
+                      : 'Latest cricket coverage — switch between Hindi and English anytime.'}
                   </p>
                 </div>
               </div>

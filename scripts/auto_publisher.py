@@ -1336,18 +1336,46 @@ def main() -> int:
         build_gemini_model_chain(gemini_model),
     )
 
+    # Manual-run only: make one request to each provider, with no background polling.
     trends_india = fetch_google_trends_india()
-    cricket_items = prioritize_by_trends(fetch_rss_items("Cricket", RSS_FEEDS[0][1]), trends_india)
-
-    targets = pick_targets_for_run(
-        cf_account_id, cf_db_id, cf_api_token, cricket_items
+    cricapi_matches = fetch_cricapi_matches(cricket_api_key)
+    cricbuzz_live_matches, match_record = fetch_cricbuzz_live_and_scorecard(
+        os.environ.get("RAPIDAPI_KEY", "").strip()
     )
-    if not targets:
-        logger.info("No unseen RSS topics found — skipping run safely.")
+    if match_record:
+        archive_match_json(match_record)
+
+    # Prefer genuinely fresh Google News cricket items (strictly <= 10 minutes old).
+    fresh_news = fetch_google_news_fresh_items(max_age_minutes=10, limit=20)
+    fresh_news = prioritize_by_trends(fresh_news, trends_india)
+
+    live_cricket_context = ""
+    if cricapi_matches:
+        live_cricket_context += "CricAPI match status snapshot (fetched during this manual run):\\n"
+        for match in cricapi_matches[:8]:
+            live_cricket_context += (
+                f"- {match.get('name') or match.get('matchType') or 'Cricket match'} | "
+                f"status={match.get('status') or 'not specified'} | "
+                f"date={match.get('dateTimeGMT') or match.get('date') or 'not specified'}\\n"
+            )
+    if match_record:
+        live_cricket_context += (
+            "\\nCricbuzz live match and scorecard JSON (source of match statistics; "
+            "do not infer missing values):\\n"
+            + json.dumps(match_record, ensure_ascii=False)[:18000]
+        )
+
+    # If no news headline is fresh enough, do not repackage an old headline as breaking news.
+    targets = pick_targets_for_run(
+        cf_account_id, cf_db_id, cf_api_token, fresh_news
+    )
+    if not targets and fresh_news:
+        logger.info("Fresh Google News items were already published; skipping duplicates.")
+        return 0
+    if not fresh_news:
+        logger.info("No Google News cricket headline is within 10 minutes; no news article will be fabricated.")
         return 0
 
-    # Avoid passing a generic scoreboard: it can inject unrelated players and matches.
-    live_cricket_context = ""
     published_count = 0
 
     for idx, item in enumerate(targets):

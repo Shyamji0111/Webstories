@@ -315,6 +315,19 @@ def fetch_cricapi_matches(api_key: str) -> list[dict[str, Any]]:
         return []
 
 
+def cricapi_has_priority_match(matches: list[dict[str, Any]]) -> bool:
+    """Only spend a Cricbuzz request when CricAPI confirms an India or major match."""
+    priority_terms = (
+        "india", "world cup", "champions trophy", "ipl",
+        "world test championship", "ashes", "asia cup",
+    )
+    for match in matches or []:
+        searchable = json.dumps(match, ensure_ascii=False).casefold()
+        if any(term in searchable for term in priority_terms):
+            return True
+    return False
+
+
 def _rapidapi_get(path: str, api_key: str) -> dict[str, Any] | None:
     url = "https://cricbuzz-cricket.p.rapidapi.com" + path
     headers = {
@@ -1369,6 +1382,9 @@ def main() -> int:
     else:
         # Manual path: fetch CricAPI + Cricbuzz now; do not depend on a Google News headline.
         cricapi_matches = fetch_cricapi_matches(os.environ.get("CRICKET_API_KEY", "").strip())
+        if not cricapi_has_priority_match(cricapi_matches):
+            logger.info("CricAPI found no India/major match; Cricbuzz is not called and no post is created.")
+            return 0
         cricbuzz_matches, match_record = fetch_cricbuzz_live_and_scorecard(
             os.environ.get("RAPIDAPI_KEY", "").strip()
         )
@@ -1390,6 +1406,9 @@ def main() -> int:
                 "link": "",
                 "summary": "Verified Cricbuzz match and scorecard snapshot captured during this manual workflow run.",
             }
+            if post_exists_by_hash(cf_account_id, cf_db_id, cf_api_token, item["source_hash"]):
+                logger.info("This Cricbuzz match already has a post; skipping duplicate publication.")
+                return 0
             targets = [item]
         else:
             logger.info("Manual Cricbuzz mode found no eligible India/major match scorecard; no match story created.")

@@ -455,6 +455,22 @@ def archive_match_json(record: dict[str, Any]) -> bool:
 MATCH_ARCHIVE_RETENTION_DAYS = 30
 
 
+
+def is_expired_match_archive(captured_at: str, now: datetime | None = None, retention_days: int = MATCH_ARCHIVE_RETENTION_DAYS) -> bool:
+    """Return True only when a valid UTC timestamp is older than the retention window."""
+    if retention_days < 1:
+        raise ValueError("retention_days must be at least 1")
+    try:
+        captured = datetime.fromisoformat(str(captured_at or "").replace("Z", "+00:00"))
+        if captured.tzinfo is None:
+            captured = captured.replace(tzinfo=timezone.utc)
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            current = current.replace(tzinfo=timezone.utc)
+        return (current - captured).total_seconds() > retention_days * 86400
+    except (TypeError, ValueError):
+        return False
+
 def cleanup_expired_match_archives(retention_days: int = MATCH_ARCHIVE_RETENTION_DAYS) -> int:
     """Delete only valid match JSON files whose captured_at is older than retention_days."""
     token = os.environ.get("GITHUB_TOKEN", "").strip()
@@ -488,7 +504,7 @@ def cleanup_expired_match_archives(retention_days: int = MATCH_ARCHIVE_RETENTION
             continue
         name = str(entry.get("name") or "")
         sha = str(entry.get("sha") or "")
-        if not re.fullmatch(r"[A-Za-z0-9_-]+\\.json", name) or not sha:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+\.json", name) or not sha:
             continue
         download_url = entry.get("download_url")
         if not download_url:
@@ -497,10 +513,7 @@ def cleanup_expired_match_archives(retention_days: int = MATCH_ARCHIVE_RETENTION
             data_response = requests.get(download_url, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
             data_response.raise_for_status()
             record = data_response.json()
-            captured_at = datetime.fromisoformat(str(record.get("captured_at") or "").replace("Z", "+00:00"))
-            if captured_at.tzinfo is None:
-                captured_at = captured_at.replace(tzinfo=timezone.utc)
-            if captured_at.timestamp() >= cutoff:
+            if not is_expired_match_archive(record.get("captured_at"), retention_days=retention_days):
                 continue
         except Exception as exc:
             # Never delete a file when its timestamp or JSON cannot be verified.

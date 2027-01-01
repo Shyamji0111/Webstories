@@ -160,6 +160,4 @@ export const DEMO_POSTS: DemoPost[] = [
       ],
     },
   },
-  {
-    id: 2,
-    slug:
+];

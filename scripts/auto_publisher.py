@@ -630,7 +630,7 @@ def collect_live_high_volume_keywords(
 def prioritize_by_trends(items: list[dict[str, str]], trends: list[str]) -> list[dict[str, str]]:
     if not trends or not items:
         return []
-    trend_tokens = [re.sub(r"\\s+", " ", t).strip().casefold() for t in trends if len(t.strip()) >= 3]
+    trend_tokens = [re.sub(r"\s+", " ", t).strip().casefold() for t in trends if len(t.strip()) >= 3]
 
     def _score(item: dict[str, str]) -> int:
         haystack = f"{item.get('title', '')} {item.get('summary', '')}".casefold()
@@ -762,8 +762,7 @@ def post_exists_by_hash(
         SELECT p.id
         FROM posts AS p
         WHERE p.source_hash = ?
-          AND json_valid(p.images_json) = 1
-          AND json_array_length(p.images_json) = 4
+          AND CASE WHEN json_valid(p.images_json) = 1 THEN json_array_length(p.images_json) ELSE 0 END = 4
           AND (SELECT COUNT(*) FROM images AS i WHERE i.post_id = p.id) = 4
         LIMIT 1;
         """,

@@ -486,7 +486,7 @@ def cleanup_expired_match_archives(retention_days: int = MATCH_ARCHIVE_RETENTION
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    directory_url = f"https://api.github.com/repos/{repo}/contents/data/matches"
+    directory_url = f"https://api.github.com/repos/{repo}/contents/data/matches?per_page=1000"
     response = requests.get(directory_url, headers=headers, timeout=REQUEST_TIMEOUT)
     if response.status_code == 404:
         logger.info("No match archive directory exists yet; cleanup skipped.")
@@ -497,7 +497,6 @@ def cleanup_expired_match_archives(retention_days: int = MATCH_ARCHIVE_RETENTION
         logger.warning("Match archive cleanup skipped: GitHub returned an unexpected directory payload.")
         return 0
 
-    cutoff = datetime.now(timezone.utc).timestamp() - retention_days * 86400
     deleted = 0
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("type") != "file":

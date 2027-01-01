@@ -2,13 +2,10 @@
 """
 Bharat Plus Webstorie — Automated News & Google Web Stories Publisher (v4)
 
-Pipeline (100% Free on GitHub Actions + Cloudflare D1):
-1. Fetch trending topics from Google Trends India Live RSS plus latest items from
-   ESPNcricinfo, Autocar India, and Gadgets360 RSS feeds.
-2. Compute MD5 source_hash of each normalized headline and check Cloudflare D1
-   (`SELECT id FROM posts WHERE source_hash = ?`) so duplicate topics are never published.
-3. Select 2 unique posts per run: 1 Cricket/Trending + 1 Automobile/Tech,
-   waiting 10 seconds between API calls to respect free-tier RPM limits.
+Pipeline (GitHub Actions + Cloudflare D1):
+1. Fetch cricket headlines from the ESPNcricinfo RSS feed and India trends from Google Trends.
+2. Compute MD5 source_hash and check Cloudflare D1 to avoid duplicate cricket topics.
+3. Select one new cricket post per run.
 4. Run the Real Live High-Volume Keyword Engine (no login required):
    - Extract a clean 2-3 word seed_keyword from the headline.
    - Query Google Live Autocomplete (hl=hi & hl=en, gl=IN),
@@ -75,8 +72,6 @@ MIN_HIGH_VOLUME_KEYWORDS = 10
 
 RSS_FEEDS: list[tuple[str, str]] = [
     ("Cricket", "https://www.espncricinfo.com/rss/content/story/feeds/0.xml"),
-    ("Automobile", "https://www.autocarindia.com/rss/all"),
-    ("Tech", "https://www.gadgets360.com/rss/feeds"),
 ]
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
@@ -644,32 +639,12 @@ def pick_targets_for_run(
     database_id: str,
     api_token: str,
     cricket_items: list[dict[str, str]],
-    auto_items: list[dict[str, str]],
-    tech_items: list[dict[str, str]],
 ) -> list[dict[str, str]]:
-    """Select 2 unique posts per run: 1 Cricket + 1 Automobile/Tech."""
-    selected: list[dict[str, str]] = []
-
+    """Select at most one unseen cricket post per run."""
     for item in cricket_items:
         if not post_exists_by_hash(account_id, database_id, api_token, item["source_hash"]):
-            selected.append(item)
-            break
-
-    # Interleave Automobile and Tech so both categories stay fresh
-    combined_auto_tech: list[dict[str, str]] = []
-    max_len = max(len(auto_items), len(tech_items), 0)
-    for i in range(max_len):
-        if i < len(auto_items):
-            combined_auto_tech.append(auto_items[i])
-        if i < len(tech_items):
-            combined_auto_tech.append(tech_items[i])
-
-    for item in combined_auto_tech:
-        if not post_exists_by_hash(account_id, database_id, api_token, item["source_hash"]):
-            selected.append(item)
-            break
-
-    return selected
+            return [item]
+    return []
 
 
 # ---------------------------------------------------------------------------
@@ -1122,11 +1097,9 @@ def main() -> int:
 
     trends_india = fetch_google_trends_india()
     cricket_items = prioritize_by_trends(fetch_rss_items("Cricket", RSS_FEEDS[0][1]), trends_india)
-    auto_items = prioritize_by_trends(fetch_rss_items("Automobile", RSS_FEEDS[1][1]), trends_india)
-    tech_items = prioritize_by_trends(fetch_rss_items("Tech", RSS_FEEDS[2][1]), trends_india)
 
     targets = pick_targets_for_run(
-        cf_account_id, cf_db_id, cf_api_token, cricket_items, auto_items, tech_items
+        cf_account_id, cf_db_id, cf_api_token, cricket_items
     )
     if not targets:
         logger.info("No unseen RSS topics found — skipping run safely.")

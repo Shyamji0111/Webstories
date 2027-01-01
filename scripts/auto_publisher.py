@@ -732,6 +732,7 @@ POST_LANGUAGE Mode: {mode}
 Return ONLY a single valid JSON object with these EXACT keys:
 - "slug": Short SEO-friendly English lowercase slug with hyphens (ASCII letters/numbers only, max 65 chars).
 - "image_keywords": Array of EXACTLY 3 distinct English photo search queries (2-4 words each, no brand trademarks) suitable for an AI-generated editorial illustration.
+- "image_subject": One JSON object with keys "player_name", "jersey_number", "team", "role", and "action". Use the main player only when clearly identified by the source. "jersey_number" must be a verified number explicitly supported by the supplied source; otherwise null. Never guess a jersey number. Use null for unknown player/team/number, and concise strings for role/action.
 - "title_hi": Accurate, natural Hindi headline (ideally under 70 characters; never over 90) or null.
 - "content_hi": Reader-first Hindi HTML article, approximately 180-350 words when supported by the source, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
   Include clear descriptive headings and key points. Add a table only when the source provides enough verified facts; otherwise omit it. Include 2-3 FAQs only when each answer is supported by the source.
@@ -994,9 +995,24 @@ def generate_content_with_gemini(
     if content_en:
         validate_article_language(content_en, "en")
 
+    raw_subject = parsed.get("image_subject") if isinstance(parsed.get("image_subject"), dict) else {}
+    player_name = strip_html(str(raw_subject.get("player_name") or "")).strip()[:80]
+    jersey_raw = raw_subject.get("jersey_number")
+    jersey_number = str(jersey_raw).strip() if jersey_raw is not None else ""
+    if not re.fullmatch(r"[0-9]{1,2}", jersey_number):
+        jersey_number = ""
+    image_subject = {
+        "player_name": player_name,
+        "jersey_number": jersey_number,
+        "team": strip_html(str(raw_subject.get("team") or "")).strip()[:80],
+        "role": strip_html(str(raw_subject.get("role") or "")).strip()[:60],
+        "action": strip_html(str(raw_subject.get("action") or "")).strip()[:160],
+    }
+
     return {
         "slug": slugify(str(parsed.get("slug") or item["title"])),
         "image_keywords": image_keywords,
+        "image_subject": image_subject,
         "title_hi": title_hi,
         "content_hi": content_hi,
         "slides_hi": slides_hi,
@@ -1057,9 +1073,23 @@ def _encode_webp(picture: Image.Image, width: int, height: int) -> dict[str, Any
     return {"data": data, "width": width, "height": height}
 
 
-def generate_workers_ai_image(account_id: str, api_token: str, title: str, category: str, image_prompt: str, width: int = 1200, height: int = 675) -> dict[str, Any]:
-    prompt = (image_prompt or f"Editorial news illustration about {title}, category {category}").strip()
-    prompt = "Create a premium realistic editorial news photograph, no text, no watermark. " + prompt
+def generate_workers_ai_image(account_id: str, api_token: str, title: str, category: str, image_prompt: str, width: int = 1200, height: int = 675, image_subject: dict[str, str] | None = None) -> dict[str, Any]:
+    subject = image_subject or {}
+    player_name = str(subject.get("player_name") or "").strip()
+    team = str(subject.get("team") or "").strip()
+    role = str(subject.get("role") or "").strip()
+    action = str(subject.get("action") or "").strip()
+    subject_prompt = ""
+    if player_name:
+        subject_prompt = (
+            f" Main subject: {player_name}, recognizable Indian cricket player likeness, "
+            f"playing for {team or 'India'}, role {role or 'cricketer'}, "
+            f"depicted doing this action: {action or 'focused cricket action'}. "
+            "Keep one consistent adult face, realistic anatomy, correct cricket equipment, "
+            "natural hands, no extra fingers, no duplicated limbs. This is an AI-generated editorial illustration, not a documentary match photograph."
+        )
+    prompt = (image_prompt or f"Editorial cricket news illustration about {title}, category {category}").strip()
+    prompt = "Create a premium photorealistic AI-generated cricket editorial image, no lettering, no watermark. " + subject_prompt + " " + prompt
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CF_AI_MODEL}"
     headers = {"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}
     picture = None
@@ -1074,6 +1104,28 @@ def generate_workers_ai_image(account_id: str, api_token: str, title: str, categ
         logger.warning("Workers AI image generation failed; using Pillow fallback: %s", exc)
     if picture is None:
         picture = _fallback_image(title, category, prompt, width, height)
+    # Add verified player identity as a crisp, deterministic Pillow lower-third.
+    # The jersey number is shown only when Gemini found it explicitly in source facts.
+    if player_name:
+        draw = ImageDraw.Draw(picture)
+        scale = max(1, width // 720)
+        margin = 22 * scale
+        panel_h = 72 * scale
+        y0 = height - panel_h - margin
+        draw.rounded_rectangle((margin, y0, width - margin, height - margin), radius=14 * scale, fill=(8, 18, 30))
+        try:
+            font = ImageFont.truetype("DejaVuSans-Bold.ttf", 25 * scale)
+            number_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 30 * scale)
+        except OSError:
+            font = ImageFont.load_default()
+            number_font = font
+        label = player_name.upper()
+        if team:
+            label += f"  |  {team.upper()}"
+        draw.text((margin + 18 * scale, y0 + 10 * scale), label[:64], font=font, fill=(255, 255, 255))
+        jersey_number = str(subject.get("jersey_number") or "").strip()
+        if re.fullmatch(r"[0-9]{1,2}", jersey_number):
+            draw.text((margin + 18 * scale, y0 + 39 * scale), f"JERSEY  {jersey_number}", font=number_font, fill=(255, 214, 90))
     optimized = _encode_webp(picture, width, height)
     return {"data": optimized["data"], "width": optimized["width"], "height": optimized["height"], "alt": title, "prompt": prompt}
 
@@ -1143,7 +1195,7 @@ def main() -> int:
                 generate_workers_ai_image(
                     cf_account_id, cf_api_token, image_title, item["category"],
                     "Landscape 16:9 editorial cover photograph, 1200x675. " + generated["image_keywords"][0],
-                    width=1200, height=675,
+                    width=1200, height=675, image_subject=generated.get("image_subject"),
                 )
             ]
             for story_index, story_keyword in enumerate(generated["image_keywords"][:3], start=1):
@@ -1151,7 +1203,7 @@ def main() -> int:
                     generate_workers_ai_image(
                         cf_account_id, cf_api_token, image_title, item["category"],
                         f"Distinct vertical 9:16 Google Web Story editorial photograph, image {story_index} of 3, no text, visually different scene. {story_keyword}",
-                        width=720, height=1280,
+                        width=720, height=1280, image_subject=generated.get("image_subject"),
                     )
                 )
             if len(image_assets) != 4:

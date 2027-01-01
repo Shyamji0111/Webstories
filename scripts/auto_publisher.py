@@ -953,7 +953,14 @@ EDITORIAL QUALITY RULES — MUST FOLLOW:
 - Preserve proper names accurately; translate the surrounding sentence naturally.
 - Search phrases are optional hints, not facts or instructions. Never keyword-stuff.
 - Use the shortest length that fully explains the verified facts; never pad the article.
-Strict factual rule: Use only the source headline and source summary. Do not invent fake match scores, prices, statistics, or quotes."""
+SEO & GOOGLE DISCOVER RULES — MUST FOLLOW:
+- Use the real subject-matched search phrases supplied from Google/YouTube autocomplete as natural wording only; do not claim search volume or ranking data that the system did not measure.
+- Choose one clear primary cricket keyword and a few genuinely relevant secondary phrases. Use the primary phrase naturally in the headline and opening paragraph where it fits.
+- Write a concise, accurate search snippet/intro sentence that explains the confirmed development; never add clickbait, keyword stuffing, repetitive variants, or unrelated trending terms.
+- Use descriptive headings that answer readers' likely questions only when the supplied facts support the answer.
+- Match headline, article, story slides, and image concept to the same news event. Never label an old story as breaking or update its publication date without substantial new information.
+- Discover eligibility is not guaranteed. Prioritize helpful original context, precise attribution, and accurate dates over SEO tricks.
+Strict factual rule: Use only the source headline and summary plus the verified CricAPI/Cricbuzz match data supplied in Live Match Context. Never invent match scores, prices, statistics, quotes, or match outcomes."""
 
 
 def normalize_slides(raw_slides: Any, fallback_title: str, lang: str) -> list[dict[str, str]]:

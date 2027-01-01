@@ -1,8 +1,18 @@
 name: Automated News & Web Stories Engine
 
 on:
+  schedule:
+    - cron: '0 */2 * * *'
   workflow_dispatch:
     inputs:
+      run_mode:
+        description: 'Choose Google News or Cricbuzz match publishing'
+        required: true
+        default: 'CRICBUZZ'
+        type: choice
+        options:
+          - CRICBUZZ
+          - GOOGLE_NEWS
       post_language:
         description: 'Language mode (HINDI, ENGLISH, or BOTH)'
         required: false
@@ -61,4 +71,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           POST_LANGUAGE: ${{ github.event.inputs.post_language || secrets.POST_LANGUAGE || 'BOTH' }}
+          PUBLISH_MODE: ${{ github.event_name == 'schedule' && 'GOOGLE_NEWS' || github.event.inputs.run_mode || 'CRICBUZZ' }}
         run: python scripts/auto_publisher.py

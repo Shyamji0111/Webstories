@@ -111,7 +111,7 @@ export async function onRequestGet(context) {
   <channel>
     <title>${escapeXml(SITE_NAME)}</title>
     <link>${escapeXml(origin)}/</link>
-    <description>Automated Hindi &amp; English news covering Cricket, Automobile, and Tech with Google Web Stories.</description>
+    <description>Automated Hindi &amp; English cricket news with Google Web Stories.</description>
     <language>${lang === "en" ? "en-IN" : "hi-IN"}</language>
     <lastBuildDate>${escapeXml(new Date().toUTCString())}</lastBuildDate>
     <atom:link href="${escapeXml(origin)}/rss.xml${lang === "en" ? "?lang=en" : ""}" rel="self" type="application/rss+xml" />

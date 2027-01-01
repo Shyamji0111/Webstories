@@ -57,6 +57,7 @@ jobs:
           node --check 'functions/post/[slug].js'
           node --check 'functions/story/[slug].js'
           node --check functions/sitemap.xml.js
+          node --check functions/scoreboard.js
 
       - name: Run automated publisher
         env:

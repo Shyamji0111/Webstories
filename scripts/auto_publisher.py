@@ -332,14 +332,56 @@ class RapidAPIRequestError(RuntimeError):
     """A non-success response from the Cricbuzz RapidAPI gateway."""
 
 
+RAPIDAPI_MIN_INTERVAL_SECONDS = 1.2
+RAPIDAPI_MAX_429_RETRIES = 2
+_last_rapidapi_request_at: float | None = None
+
+
 def _rapidapi_get(path: str, api_key: str) -> dict[str, Any] | None:
+    """Call Cricbuzz through RapidAPI with a shared 1.2s spacing and bounded 429 retries."""
+    global _last_rapidapi_request_at
     url = "https://cricbuzz-cricket.p.rapidapi.com" + path
     headers = {
         "x-rapidapi-key": api_key,
         "x-rapidapi-host": "cricbuzz-cricket.p.rapidapi.com",
         "User-Agent": USER_AGENT,
     }
-    response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
+
+    response = None
+    for attempt in range(RAPIDAPI_MAX_429_RETRIES + 1):
+        if _last_rapidapi_request_at is not None:
+            elapsed = time.monotonic() - _last_rapidapi_request_at
+            remaining = RAPIDAPI_MIN_INTERVAL_SECONDS - elapsed
+            if remaining > 0:
+                time.sleep(remaining)
+
+        _last_rapidapi_request_at = time.monotonic()
+        response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
+        if response.status_code != 429 or attempt >= RAPIDAPI_MAX_429_RETRIES:
+            break
+
+        # Retry-After is optional and may be either seconds or an HTTP date.
+        retry_after = (response.headers or {}).get("Retry-After", "").strip()
+        wait_seconds = 2.0 * (2 ** attempt)
+        if retry_after:
+            try:
+                wait_seconds = max(1.2, min(float(retry_after), 30.0))
+            except ValueError:
+                try:
+                    retry_date = parsedate_to_datetime(retry_after)
+                    wait_seconds = max(
+                        1.2,
+                        min((retry_date - datetime.now(timezone.utc)).total_seconds(), 30.0),
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    pass
+        logger.warning(
+            "Cricbuzz RapidAPI returned HTTP 429 for %s; retrying after %.1f seconds (attempt %d/%d).",
+            path, wait_seconds, attempt + 1, RAPIDAPI_MAX_429_RETRIES,
+        )
+        time.sleep(wait_seconds)
+
+    assert response is not None
     if response.status_code == 204 or not response.content:
         return None
     if response.status_code in (401, 403, 429):
@@ -347,7 +389,7 @@ def _rapidapi_get(path: str, api_key: str) -> dict[str, Any] | None:
         reason = {
             401: "RapidAPI rejected authentication. Confirm RAPIDAPI_KEY is an active key from the app subscribed to Cricbuzz Cricket.",
             403: "RapidAPI denied access. Confirm the RapidAPI app used by RAPIDAPI_KEY is subscribed to the Cricbuzz Cricket API and its plan is active.",
-            429: "RapidAPI quota or rate limit was reached. Check the Cricbuzz API plan quota and usage.",
+            429: "RapidAPI quota or rate limit was reached after bounded retries. Check the Cricbuzz API plan quota and usage.",
         }[response.status_code]
         raise RapidAPIRequestError(
             f"Cricbuzz RapidAPI HTTP {response.status_code} for {path}. {reason}"

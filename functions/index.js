@@ -339,6 +339,7 @@ export async function onRequestGet(context) {
         <a href="/privacy.html">Privacy Policy</a>
         <a href="/disclaimer.html">Disclaimer</a>
         <a href="/contact.html">Contact Us</a>
+        <a href="/scoreboard">Cricket Scoreboard</a>
         <a href="/rss.xml">RSS</a>
         <a href="/sitemap.xml">Sitemap</a>
       </div>

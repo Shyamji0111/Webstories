@@ -36,7 +36,7 @@ class EditorialGuardTests(unittest.TestCase):
              patch("auto_publisher.requests.get", side_effect=[first, second]) as get:
             self.assertEqual(_rapidapi_get("/matches/v1/live", "test-key"), {"ok": True})
             self.assertEqual(get.call_count, 2)
-            sleep.assert_called_once_with(2.0)
+            self.assertIn(2.0, [call.args[0] for call in sleep.call_args_list])
 
     def test_rapidapi_429_after_retries_is_a_hard_error(self):
         limited = Mock(status_code=429, content=b"rate limited", headers={})

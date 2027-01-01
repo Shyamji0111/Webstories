@@ -36,6 +36,8 @@ import re
 import sys
 import time
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import quote_plus, urlparse
 
@@ -65,8 +67,8 @@ YOUTUBE_SUGGEST_HI = (
     "https://suggestqueries.google.com/complete/search"
     "?client=firefox&ds=yt&hl=hi&gl=IN&q={query}"
 )
-GOOGLE_NEWS_RSS_HI = "https://news.google.com/rss/search?q={query}+when%3A7d&hl=hi&gl=IN&ceid=IN:hi"
-GOOGLE_NEWS_RSS_EN = "https://news.google.com/rss/search?q={query}+when%3A7d&hl=en-IN&gl=IN&ceid=IN:en"
+GOOGLE_NEWS_RSS_HI = "https://news.google.com/rss/search?q={query}+when%3A1h&hl=hi&gl=IN&ceid=IN:hi"
+GOOGLE_NEWS_RSS_EN = "https://news.google.com/rss/search?q={query}+when%3A1h&hl=en-IN&gl=IN&ceid=IN:en"
 MAX_HIGH_VOLUME_KEYWORDS = 15
 MIN_HIGH_VOLUME_KEYWORDS = 10
 
@@ -242,6 +244,189 @@ def fetch_rss_items(category: str, url: str, limit: int = 10) -> list[dict[str, 
         )
     logger.info("Fetched %d items from %s RSS", len(items), category)
     return items
+
+
+def fetch_google_news_fresh_items(max_age_minutes: int = 10, limit: int = 20) -> list[dict[str, str]]:
+    """Fetch India cricket headlines from Google News and locally enforce a strict age window."""
+    query = quote_plus('cricket')
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/rss+xml, application/xml, text/xml"}
+    now = datetime.now(timezone.utc)
+    found: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for lang, template in (("en", GOOGLE_NEWS_RSS_EN), ("hi", GOOGLE_NEWS_RSS_HI)):
+        try:
+            response = requests.get(template.format(query=query), headers=headers, timeout=REQUEST_TIMEOUT)
+            response.raise_for_status()
+            root = ET.fromstring(response.content)
+            for node in root.findall(".//item"):
+                title = strip_html(node.findtext("title") or "")
+                link = (node.findtext("link") or "").strip()
+                summary = strip_html(node.findtext("description") or "")
+                pub_raw = node.findtext("pubDate") or ""
+                try:
+                    published = parsedate_to_datetime(pub_raw)
+                    if published.tzinfo is None:
+                        published = published.replace(tzinfo=timezone.utc)
+                    age_minutes = (now - published.astimezone(timezone.utc)).total_seconds() / 60
+                except Exception:
+                    continue
+                if age_minutes < -2 or age_minutes > max_age_minutes or not title:
+                    continue
+                key = re.sub(r"[^a-z0-9]", "", title.casefold())
+                if key in seen:
+                    continue
+                seen.add(key)
+                found.append({
+                    "category": "Cricket",
+                    "title": title,
+                    "source_hash": compute_source_hash(title),
+                    "link": link,
+                    "summary": summary[:900],
+                    "published_at": published.astimezone(timezone.utc).isoformat(),
+                    "source_language": lang,
+                })
+        except Exception as exc:
+            logger.warning("Fresh Google News (%s) fetch failed: %s", lang, exc)
+    found.sort(key=lambda item: item.get("published_at", ""), reverse=True)
+    logger.info("Google News: %d cricket items published within %d minutes", len(found), max_age_minutes)
+    return found[:limit]
+
+
+def fetch_cricapi_matches(api_key: str) -> list[dict[str, Any]]:
+    """One CricAPI request per manual workflow run; never polls in a loop."""
+    if not api_key:
+        logger.warning("CRICKET_API_KEY missing; skipping CricAPI match lookup.")
+        return []
+    try:
+        response = requests.get(
+            CRICAPI_ENDPOINT,
+            params={"apikey": api_key, "offset": 0},
+            headers={"User-Agent": USER_AGENT},
+            timeout=REQUEST_TIMEOUT,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if payload.get("status") not in (None, "success"):
+            logger.warning("CricAPI returned status=%s", payload.get("status"))
+        data = payload.get("data") or []
+        return data if isinstance(data, list) else []
+    except Exception as exc:
+        logger.warning("CricAPI lookup failed: %s", exc)
+        return []
+
+
+def _rapidapi_get(path: str, api_key: str) -> dict[str, Any] | None:
+    url = "https://cricbuzz-cricket.p.rapidapi.com" + path
+    headers = {
+        "x-rapidapi-key": api_key,
+        "x-rapidapi-host": "cricbuzz-cricket.p.rapidapi.com",
+        "User-Agent": USER_AGENT,
+    }
+    response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
+    if response.status_code == 204 or not response.content:
+        return None
+    response.raise_for_status()
+    payload = response.json()
+    return payload if isinstance(payload, dict) else None
+
+
+def _flatten_cricbuzz_matches(payload: dict[str, Any] | None) -> list[dict[str, Any]]:
+    matches: list[dict[str, Any]] = []
+    if not payload:
+        return matches
+    for key in ("typeMatches", "matches", "matchDetails"):
+        groups = payload.get(key) or []
+        if not isinstance(groups, list):
+            continue
+        for group in groups:
+            if not isinstance(group, dict):
+                continue
+            series = group.get("seriesAdWrapper") or group
+            entries = series.get("matches") or ([series] if series.get("matchInfo") else [])
+            for entry in entries:
+                info = entry.get("matchInfo") if isinstance(entry, dict) else None
+                if isinstance(info, dict) and info.get("matchId"):
+                    matches.append({"matchInfo": info, "matchScore": entry.get("matchScore") or {}})
+    return matches
+
+
+def _match_priority(match: dict[str, Any]) -> int:
+    info = match.get("matchInfo") or {}
+    text = " ".join(str(info.get(k) or "") for k in ("team1", "team2", "seriesName", "matchDesc", "matchFormat")).casefold()
+    score = 0
+    if "india" in text:
+        score += 100
+    if any(word in text for word in ("world cup", "champions trophy", "ipl", "world test championship", "ashes", "asia cup")):
+        score += 50
+    if any(word in text for word in ("international", "test", "odi", "t20")):
+        score += 10
+    return score
+
+
+def fetch_cricbuzz_live_and_scorecard(api_key: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """On manual run fetch live list immediately, then one priority match scorecard."""
+    if not api_key:
+        logger.warning("RAPIDAPI_KEY missing; Cricbuzz calls skipped.")
+        return [], None
+    try:
+        live_payload = _rapidapi_get("/matches/v1/live", api_key)
+        live_matches = _flatten_cricbuzz_matches(live_payload)
+        if not live_matches:
+            logger.info("Cricbuzz reports no live matches.")
+            return [], None
+        live_matches.sort(key=_match_priority, reverse=True)
+        chosen = live_matches[0]
+        match_id = str((chosen.get("matchInfo") or {}).get("matchId") or "")
+        if not match_id:
+            return live_matches, None
+        scorecard = _rapidapi_get(f"/mcenter/v1/{match_id}/scard", api_key)
+        record = {
+            "match_id": match_id,
+            "captured_at": datetime.now(timezone.utc).isoformat(),
+            "match": chosen,
+            "live_matches": live_matches,
+            "scorecard": scorecard,
+            "source": "Cricbuzz via RapidAPI",
+        }
+        logger.info("Cricbuzz fetched live list and scorecard for match %s", match_id)
+        return live_matches, record
+    except Exception as exc:
+        logger.warning("Cricbuzz live/scorecard request failed: %s", exc)
+        return [], None
+
+
+def archive_match_json(record: dict[str, Any]) -> bool:
+    """Create/update data/matches/<id>.json in this repository using the workflow token."""
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    match_id = str(record.get("match_id") or "").strip()
+    if not token or not repo or not match_id:
+        logger.warning("GitHub match archive skipped: GITHUB_TOKEN/REPOSITORY/match_id missing.")
+        return False
+    path = f"data/matches/{match_id}.json"
+    api_url = f"https://api.github.com/repos/{repo}/contents/{path}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    existing_sha = None
+    check = requests.get(api_url, headers=headers, timeout=REQUEST_TIMEOUT)
+    if check.status_code == 200:
+        existing_sha = (check.json() or {}).get("sha")
+    elif check.status_code != 404:
+        logger.warning("GitHub archive lookup failed HTTP %s: %s", check.status_code, check.text[:200])
+        return False
+    content = base64.b64encode((json.dumps(record, ensure_ascii=False, indent=2) + "\\n").encode("utf-8")).decode("ascii")
+    body = {"message": f"Update cricket match scorecard {match_id}", "content": content}
+    if existing_sha:
+        body["sha"] = existing_sha
+    saved = requests.put(api_url, headers=headers, json=body, timeout=REQUEST_TIMEOUT)
+    if saved.status_code not in (200, 201):
+        logger.warning("GitHub match archive write failed HTTP %s: %s", saved.status_code, saved.text[:300])
+        return False
+    logger.info("Archived Cricbuzz match JSON at %s", path)
+    return True
 
 
 def fetch_google_trends_india(limit: int = 20) -> list[str]:

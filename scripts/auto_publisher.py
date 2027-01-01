@@ -328,6 +328,10 @@ def cricapi_has_priority_match(matches: list[dict[str, Any]]) -> bool:
     return False
 
 
+class RapidAPIRequestError(RuntimeError):
+    """A non-success response from the Cricbuzz RapidAPI gateway."""
+
+
 def _rapidapi_get(path: str, api_key: str) -> dict[str, Any] | None:
     url = "https://cricbuzz-cricket.p.rapidapi.com" + path
     headers = {
@@ -338,6 +342,16 @@ def _rapidapi_get(path: str, api_key: str) -> dict[str, Any] | None:
     response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
     if response.status_code == 204 or not response.content:
         return None
+    if response.status_code in (401, 403, 429):
+        # Never log the API key or the raw gateway body; it may contain provider details.
+        reason = {
+            401: "RapidAPI rejected authentication. Confirm RAPIDAPI_KEY is an active key from the app subscribed to Cricbuzz Cricket.",
+            403: "RapidAPI denied access. Confirm the RapidAPI app used by RAPIDAPI_KEY is subscribed to the Cricbuzz Cricket API and its plan is active.",
+            429: "RapidAPI quota or rate limit was reached. Check the Cricbuzz API plan quota and usage.",
+        }[response.status_code]
+        raise RapidAPIRequestError(
+            f"Cricbuzz RapidAPI HTTP {response.status_code} for {path}. {reason}"
+        )
     response.raise_for_status()
     payload = response.json()
     return payload if isinstance(payload, dict) else None
@@ -379,42 +393,37 @@ def _match_priority(match: dict[str, Any]) -> int:
 def fetch_cricbuzz_live_and_scorecard(api_key: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """On manual run fetch live list immediately, then one priority match scorecard."""
     if not api_key:
-        logger.warning("RAPIDAPI_KEY missing; Cricbuzz calls skipped.")
+        raise RuntimeError("RAPIDAPI_KEY is missing; manual Cricbuzz publishing cannot continue.")
+    live_payload = _rapidapi_get("/matches/v1/live", api_key)
+    live_matches = _flatten_cricbuzz_matches(live_payload)
+    is_live = bool(live_matches)
+    if not live_matches:
+        # If this manual run happens just after a match ended, capture it from recent matches.
+        recent_payload = _rapidapi_get("/matches/v1/recent", api_key)
+        live_matches = _flatten_cricbuzz_matches(recent_payload)
+    if not live_matches:
+        logger.info("Cricbuzz reports no live or recently completed matches.")
         return [], None
-    try:
-        live_payload = _rapidapi_get("/matches/v1/live", api_key)
-        live_matches = _flatten_cricbuzz_matches(live_payload)
-        is_live = bool(live_matches)
-        if not live_matches:
-            # If this manual run happens just after a match ended, capture it from recent matches.
-            recent_payload = _rapidapi_get("/matches/v1/recent", api_key)
-            live_matches = _flatten_cricbuzz_matches(recent_payload)
-        if not live_matches:
-            logger.info("Cricbuzz reports no live or recently completed matches.")
-            return [], None
-        live_matches.sort(key=_match_priority, reverse=True)
-        chosen = live_matches[0]
-        if _match_priority(chosen) <= 0:
-            logger.info("No India or major-match candidate; avoiding unnecessary scorecard request.")
-            return live_matches, None
-        match_id = str((chosen.get("matchInfo") or {}).get("matchId") or "")
-        if not match_id:
-            return live_matches, None
-        scorecard = _rapidapi_get(f"/mcenter/v1/{match_id}/scard", api_key)
-        record = {
-            "match_id": match_id,
-            "captured_at": datetime.now(timezone.utc).isoformat(),
-            "match_state": "live" if is_live else "recent_or_completed",
-            "match": chosen,
-            "candidate_matches": live_matches[:10],
-            "scorecard": scorecard,
-            "source": "Cricbuzz via RapidAPI",
-        }
-        logger.info("Cricbuzz fetched %s match list and scorecard for match %s", record["match_state"], match_id)
-        return live_matches, record
-    except Exception as exc:
-        logger.warning("Cricbuzz live/scorecard request failed: %s", exc)
-        return [], None
+    live_matches.sort(key=_match_priority, reverse=True)
+    chosen = live_matches[0]
+    if _match_priority(chosen) <= 0:
+        logger.info("No India or major-match candidate; avoiding unnecessary scorecard request.")
+        return live_matches, None
+    match_id = str((chosen.get("matchInfo") or {}).get("matchId") or "")
+    if not match_id:
+        return live_matches, None
+    scorecard = _rapidapi_get(f"/mcenter/v1/{match_id}/scard", api_key)
+    record = {
+        "match_id": match_id,
+        "captured_at": datetime.now(timezone.utc).isoformat(),
+        "match_state": "live" if is_live else "recent_or_completed",
+        "match": chosen,
+        "candidate_matches": live_matches[:10],
+        "scorecard": scorecard,
+        "source": "Cricbuzz via RapidAPI",
+    }
+    logger.info("Cricbuzz fetched %s match list and scorecard for match %s", record["match_state"], match_id)
+    return live_matches, record
 
 
 def archive_match_json(record: dict[str, Any]) -> bool:

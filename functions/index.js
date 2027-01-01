@@ -122,7 +122,7 @@ export async function onRequestGet(context) {
   const stmt =
     category === "All"
       ? env.DB.prepare(
-          "SELECT id, slug, category, title_hi, title_en, slides_hi_json, slides_en_json, images_json, created_at FROM posts ORDER BY created_at DESC LIMIT 24"
+          "SELECT id, slug, category, title_hi, title_en, slides_hi_json, slides_en_json, images_json, created_at FROM posts WHERE category = 'Cricket' ORDER BY created_at DESC LIMIT 24"
         )
       : env.DB.prepare(
           "SELECT id, slug, category, title_hi, title_en, slides_hi_json, slides_en_json, images_json, created_at FROM posts WHERE category = ? ORDER BY created_at DESC LIMIT 24"

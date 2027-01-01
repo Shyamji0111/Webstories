@@ -1,7 +1,7 @@
 /**
  * Homepage route (/)
  * - Dual-language support (?lang=hi | ?lang=en) with 1-click toggle and hreflang tags
- * - Category filter tabs (All, Cricket, Automobile, Tech) via parameterized D1 queries
+ * - Category filter tabs (All, Cricket) via parameterized D1 queries
  * - Cloudflare D1 smart-cropped WebP thumbnails (1200x675)
  * - AdSense-ready header & in-feed ad slots
  * - 24h edge cache (Cache-Control: public, max-age=86400, s-maxage=86400)
@@ -10,7 +10,7 @@
 const CACHE_CONTROL = "public, max-age=300, s-maxage=900";
 const SITE_ORIGIN = "https://webstorie.site";
 const SITE_NAME = "Bharat Plus Webstorie";
-const ALLOWED_CATEGORIES = ["All", "Cricket", "Automobile", "Tech"];
+const ALLOWED_CATEGORIES = ["All", "Cricket"];
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -139,7 +139,7 @@ export async function onRequestGet(context) {
     const active = cat === category ? ' class="tab active" aria-current="page"' : ' class="tab"';
     const label =
       lang === "hi"
-        ? { All: "सभी", Cricket: "क्रिकेट", Automobile: "ऑटोमोबाइल", Tech: "टेक" }[cat]
+        ? { All: "सभी", Cricket: "क्रिकेट" }[cat]
         : cat;
     return `<a${active} href="${escapeHtml(buildHomeUrl(cat, lang))}">${escapeHtml(label)}</a>`;
   }).join("\n        ");
@@ -217,11 +217,11 @@ export async function onRequestGet(context) {
     gtag('config', 'G-7NM2GQXXR5');
   </script>
   
-  <title>${escapeHtml(SITE_NAME)} — ${lang === "hi" ? "क्रिकेट, ऑटो और टेक की ताज़ा ख़बरें" : "Latest Cricket, Auto & Tech News"}</title>
+  <title>${escapeHtml(SITE_NAME)} — ${lang === "hi" ? "क्रिकेट की ताज़ा ख़बरें" : "Latest Cricket News"}</title>
   <meta name="description" content="${
     lang === "hi"
-      ? "क्रिकेट, ऑटोमोबाइल और टेक्नोलॉजी की ताज़ा हिंदी व अंग्रेज़ी ख़बरें और 8-स्लाइड Google Web Stories।"
-      : "Fast Hindi and English coverage across Cricket, Automobile, and Tech with 8-slide Google Web Stories."
+      ? "क्रिकेट की ताज़ा हिंदी व अंग्रेज़ी ख़बरें और 8-स्लाइड Google Web Stories।"
+      : "Hindi and English cricket coverage with 8-slide Google Web Stories."
   }" />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
@@ -232,7 +232,7 @@ export async function onRequestGet(context) {
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />
   <meta property="og:title" content="${escapeHtml(SITE_NAME)}" />
-  <meta property="og:description" content="Latest Cricket, Automobile &amp; Tech news in Hindi and English with 8-slide Google Web Stories." />
+  <meta property="og:description" content="Latest Cricket news in Hindi and English with 8-slide Google Web Stories." />
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
   <style>
     :root { --bg: #fafaf9; --surface: #ffffff; --ink: #1c1917; --muted: #57534e; --line: #e7e5e4; --accent: #b91c1c; }
@@ -322,8 +322,8 @@ export async function onRequestGet(context) {
       }</h1>
       <p>${
         lang === "hi"
-          ? "क्रिकेट, ऑटोमोबाइल और टेक अपडेट्स — हिंदी व अंग्रेज़ी में एक क्लिक में बदलें।"
-          : "Cricket, Automobile & Tech updates — switch between Hindi and English anytime."
+          ? "क्रिकेट अपडेट्स — हिंदी व अंग्रेज़ी में एक क्लिक में बदलें।"
+          : "Cricket updates — switch between Hindi and English anytime."
       }</p>
     </div>
 

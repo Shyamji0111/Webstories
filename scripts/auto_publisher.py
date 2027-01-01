@@ -371,11 +371,19 @@ def fetch_cricbuzz_live_and_scorecard(api_key: str) -> tuple[list[dict[str, Any]
     try:
         live_payload = _rapidapi_get("/matches/v1/live", api_key)
         live_matches = _flatten_cricbuzz_matches(live_payload)
+        is_live = bool(live_matches)
         if not live_matches:
-            logger.info("Cricbuzz reports no live matches.")
+            # If this manual run happens just after a match ended, capture it from recent matches.
+            recent_payload = _rapidapi_get("/matches/v1/recent", api_key)
+            live_matches = _flatten_cricbuzz_matches(recent_payload)
+        if not live_matches:
+            logger.info("Cricbuzz reports no live or recently completed matches.")
             return [], None
         live_matches.sort(key=_match_priority, reverse=True)
         chosen = live_matches[0]
+        if _match_priority(chosen) <= 0:
+            logger.info("No India or major-match candidate; avoiding unnecessary scorecard request.")
+            return live_matches, None
         match_id = str((chosen.get("matchInfo") or {}).get("matchId") or "")
         if not match_id:
             return live_matches, None
@@ -383,12 +391,13 @@ def fetch_cricbuzz_live_and_scorecard(api_key: str) -> tuple[list[dict[str, Any]
         record = {
             "match_id": match_id,
             "captured_at": datetime.now(timezone.utc).isoformat(),
+            "match_state": "live" if is_live else "recent_or_completed",
             "match": chosen,
-            "live_matches": live_matches,
+            "candidate_matches": live_matches[:10],
             "scorecard": scorecard,
             "source": "Cricbuzz via RapidAPI",
         }
-        logger.info("Cricbuzz fetched live list and scorecard for match %s", match_id)
+        logger.info("Cricbuzz fetched %s match list and scorecard for match %s", record["match_state"], match_id)
         return live_matches, record
     except Exception as exc:
         logger.warning("Cricbuzz live/scorecard request failed: %s", exc)

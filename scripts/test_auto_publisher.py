@@ -1,14 +1,31 @@
 import unittest
 
+from PIL import Image
+
 from auto_publisher import (
     filter_relevant_keywords,
     normalize_slides,
     validate_article_language,
     cricapi_has_priority_match,
+    _encode_webp,
 )
 
 
 class EditorialGuardTests(unittest.TestCase):
+    def test_pillow_webp_keeps_exact_landscape_dimensions_and_under_100kb(self):
+        source = Image.new("RGB", (1024, 1024), (40, 110, 160))
+        encoded = _encode_webp(source, 1200, 675)
+        self.assertEqual((encoded["width"], encoded["height"]), (1200, 675))
+        self.assertLessEqual(len(encoded["data"]), 100 * 1024)
+        self.assertTrue(encoded["data"].startswith(b"RIFF"))
+
+    def test_pillow_webp_keeps_exact_vertical_dimensions_and_under_100kb(self):
+        source = Image.new("RGB", (1024, 1024), (90, 75, 55))
+        encoded = _encode_webp(source, 720, 1280)
+        self.assertEqual((encoded["width"], encoded["height"]), (720, 1280))
+        self.assertLessEqual(len(encoded["data"]), 100 * 1024)
+        self.assertTrue(encoded["data"].startswith(b"RIFF"))
+
     def test_cricapi_priority_gate_accepts_india_match(self):
         self.assertTrue(cricapi_has_priority_match([{"name": "India vs Australia"}]))
 

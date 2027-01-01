@@ -25,6 +25,29 @@ class EditorialGuardTests(unittest.TestCase):
             with self.assertRaisesRegex(RapidAPIRequestError, "HTTP 403"):
                 _rapidapi_get("/matches/v1/live", "test-key")
 
+
+    def test_rapidapi_429_retries_with_backoff_then_returns_json(self):
+        first = Mock(status_code=429, content=b"rate limited", headers={})
+        second = Mock(status_code=200, content=b'{"ok":true}', headers={})
+        second.json.return_value = {"ok": True}
+        with patch("auto_publisher._last_rapidapi_request_at", None), \
+             patch("auto_publisher.time.monotonic", return_value=100.0), \
+             patch("auto_publisher.time.sleep") as sleep, \
+             patch("auto_publisher.requests.get", side_effect=[first, second]) as get:
+            self.assertEqual(_rapidapi_get("/matches/v1/live", "test-key"), {"ok": True})
+            self.assertEqual(get.call_count, 2)
+            sleep.assert_called_once_with(2.0)
+
+    def test_rapidapi_429_after_retries_is_a_hard_error(self):
+        limited = Mock(status_code=429, content=b"rate limited", headers={})
+        with patch("auto_publisher._last_rapidapi_request_at", None), \
+             patch("auto_publisher.time.monotonic", return_value=100.0), \
+             patch("auto_publisher.time.sleep"), \
+             patch("auto_publisher.requests.get", return_value=limited) as get:
+            with self.assertRaisesRegex(RapidAPIRequestError, "HTTP 429"):
+                _rapidapi_get("/matches/v1/recent", "test-key")
+            self.assertEqual(get.call_count, 3)
+
     def test_rapidapi_204_is_treated_as_a_valid_empty_response(self):
         response = Mock()
         response.status_code = 204

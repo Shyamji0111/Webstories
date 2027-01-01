@@ -4,10 +4,23 @@ from auto_publisher import (
     filter_relevant_keywords,
     normalize_slides,
     validate_article_language,
+    cricapi_has_priority_match,
 )
 
 
 class EditorialGuardTests(unittest.TestCase):
+    def test_cricapi_priority_gate_accepts_india_match(self):
+        self.assertTrue(cricapi_has_priority_match([{"name": "India vs Australia"}]))
+
+    def test_cricapi_priority_gate_accepts_major_tournament(self):
+        self.assertTrue(cricapi_has_priority_match([{"series": "ICC World Cup"}]))
+
+    def test_cricapi_priority_gate_rejects_unimportant_match(self):
+        self.assertFalse(cricapi_has_priority_match([{"name": "Local club friendly"}]))
+
+    def test_cricapi_priority_gate_rejects_empty_response(self):
+        self.assertFalse(cricapi_has_priority_match([]))
+
     def test_unrelated_player_with_shared_surname_is_removed(self):
         title = "Nathan Smith's landmark year capped with major cricket records"
         candidates = [

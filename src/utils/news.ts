@@ -1,6 +1,6 @@
 import type { DemoPost } from '../data/samplePosts';
 
-export type NewsCategory = 'All' | 'Cricket' | 'Automobile' | 'Tech';
+export type NewsCategory = 'All' | 'Cricket';
 export type SiteLang = 'hi' | 'en';
 
 export function filterPostsByCategory(

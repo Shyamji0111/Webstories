@@ -67,7 +67,7 @@ export async function onRequestGet(context) {
 
   const titleColumn = lang === "en" ? "title_en" : "title_hi";
   const contentColumn = lang === "en" ? "content_en" : "content_hi";
-  const sql = "SELECT slug, category, title_hi, content_hi, title_en, content_en, images_json, created_at FROM posts WHERE " + titleColumn + " IS NOT NULL AND " + titleColumn + " != \"\" AND " + contentColumn + " IS NOT NULL AND " + contentColumn + " != \"\" ORDER BY created_at DESC LIMIT 15";
+  const sql = "SELECT slug, category, title_hi, content_hi, title_en, content_en, images_json, created_at FROM posts WHERE category = 'Cricket' AND " + titleColumn + " IS NOT NULL AND " + titleColumn + " != \"\" AND " + contentColumn + " IS NOT NULL AND " + contentColumn + " != \"\" ORDER BY created_at DESC LIMIT 15";
   const { results } = await env.DB.prepare(sql).all();
 
   const posts = Array.isArray(results) ? results : [];

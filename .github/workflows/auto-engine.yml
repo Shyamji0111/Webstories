@@ -58,7 +58,7 @@ jobs:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           CRICKET_API_KEY: ${{ secrets.CRICKET_API_KEY }}
           RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           POST_LANGUAGE: ${{ github.event.inputs.post_language || secrets.POST_LANGUAGE || 'BOTH' }}
         run: python scripts/auto_publisher.py

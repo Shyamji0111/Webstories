@@ -65,8 +65,8 @@ YOUTUBE_SUGGEST_HI = (
     "https://suggestqueries.google.com/complete/search"
     "?client=firefox&ds=yt&hl=hi&gl=IN&q={query}"
 )
-GOOGLE_NEWS_RSS_HI = "https://news.google.com/rss/search?q={query}&hl=hi&gl=IN&ceid=IN:hi"
-GOOGLE_NEWS_RSS_EN = "https://news.google.com/rss/search?q={query}&hl=en-IN&gl=IN&ceid=IN:en"
+GOOGLE_NEWS_RSS_HI = "https://news.google.com/rss/search?q={query}+when%3A7d&hl=hi&gl=IN&ceid=IN:hi"
+GOOGLE_NEWS_RSS_EN = "https://news.google.com/rss/search?q={query}+when%3A7d&hl=en-IN&gl=IN&ceid=IN:en"
 MAX_HIGH_VOLUME_KEYWORDS = 15
 MIN_HIGH_VOLUME_KEYWORDS = 10
 
@@ -410,10 +410,14 @@ def collect_live_high_volume_keywords(
         "Relevant keyword filter for '%s': kept %d suggestions",
         title[:60], len(relevant)
     )
+    # Fetch fresh Google News headlines in both Indian Hindi and English editions.
+    # This was previously defined but never called, leaving news_grounding permanently empty.
+    news_grounding = fetch_google_news_grounding(seed_keyword)
+
     return {
         "seed_keyword": seed_keyword,
         "keywords": relevant,
-        "news_grounding": {"hi": [], "en": []},
+        "news_grounding": news_grounding,
     }
 
 def prioritize_by_trends(items: list[dict[str, str]], trends: list[str]) -> list[dict[str, str]]:

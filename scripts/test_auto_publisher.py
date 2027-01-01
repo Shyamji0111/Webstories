@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
@@ -10,10 +11,27 @@ from auto_publisher import (
     prioritize_by_trends,
     is_expired_match_archive,
     _encode_webp,
+    _rapidapi_get,
+    RapidAPIRequestError,
 )
 
 
 class EditorialGuardTests(unittest.TestCase):
+    def test_rapidapi_403_is_a_hard_error_not_a_silent_empty_result(self):
+        response = Mock()
+        response.status_code = 403
+        response.content = b'{"message":"Forbidden"}'
+        with patch("auto_publisher.requests.get", return_value=response):
+            with self.assertRaisesRegex(RapidAPIRequestError, "HTTP 403"):
+                _rapidapi_get("/matches/v1/live", "test-key")
+
+    def test_rapidapi_204_is_treated_as_a_valid_empty_response(self):
+        response = Mock()
+        response.status_code = 204
+        response.content = b""
+        with patch("auto_publisher.requests.get", return_value=response):
+            self.assertIsNone(_rapidapi_get("/matches/v1/live", "test-key"))
+
     def test_google_news_requires_a_matching_india_trend(self):
         items = [
             {"title": "Virat Kohli returns to cricket action", "summary": "India cricket update"},

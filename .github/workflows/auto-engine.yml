@@ -12,7 +12,6 @@ on:
         type: choice
         options:
           - CRICBUZZ
-          - GOOGLE_NEWS
       post_language:
         description: 'Language mode (HINDI, ENGLISH, or BOTH)'
         required: false

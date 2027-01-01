@@ -315,17 +315,30 @@ def fetch_cricapi_matches(api_key: str) -> list[dict[str, Any]]:
         return []
 
 
-def cricapi_has_priority_match(matches: list[dict[str, Any]]) -> bool:
-    """Only spend a Cricbuzz request when CricAPI confirms an India or major match."""
-    priority_terms = (
-        "india", "world cup", "champions trophy", "ipl",
-        "world test championship", "ashes", "asia cup",
-    )
+def classify_cricapi_match(match: dict[str, Any]) -> str:
+    """Classify CricAPI match flags into live, recent, upcoming, or unknown."""
+    started = match.get("matchStarted")
+    ended = match.get("matchEnded")
+    if started is True and ended is False:
+        return "live"
+    if started is True and ended is True:
+        return "recent"
+
+    status = str(match.get("status") or "").casefold()
+    if any(term in status for term in ("live", "in progress", "innings break", "stumps", "lunch", "tea")):
+        return "live"
+    if any(term in status for term in ("won", "draw", "tied", "abandoned", "no result", "completed", "finished")):
+        return "recent"
+    if started is False or any(term in status for term in ("not started", "upcoming", "scheduled")):
+        return "upcoming"
+    return "unknown"
+
+
+def summarize_cricapi_matches(matches: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    buckets = {"live": [], "recent": [], "upcoming": [], "unknown": []}
     for match in matches or []:
-        searchable = json.dumps(match, ensure_ascii=False).casefold()
-        if any(term in searchable for term in priority_terms):
-            return True
-    return False
+        buckets[classify_cricapi_match(match)].append(match)
+    return buckets
 
 
 class RapidAPIRequestError(RuntimeError):
@@ -1638,9 +1651,20 @@ def main() -> int:
     else:
         # Manual path: fetch CricAPI + Cricbuzz now; do not depend on a Google News headline.
         cricapi_matches = fetch_cricapi_matches(os.environ.get("CRICKET_API_KEY", "").strip())
-        if not cricapi_has_priority_match(cricapi_matches):
-            logger.info("CricAPI found no India/major match; Cricbuzz is not called and no post is created.")
+        cricapi_status = summarize_cricapi_matches(cricapi_matches)
+        logger.info(
+            "CricAPI pre-check: live=%d, recent=%d, upcoming=%d, unknown=%d.",
+            len(cricapi_status["live"]), len(cricapi_status["recent"]),
+            len(cricapi_status["upcoming"]), len(cricapi_status["unknown"]),
+        )
+        # Upcoming fixtures are reported for visibility but do not trigger Cricbuzz.
+        if not cricapi_status["live"] and not cricapi_status["recent"]:
+            logger.info(
+                "CricAPI found no live or recently completed match; upcoming fixtures do not trigger Cricbuzz. "
+                "Cricbuzz API was not called and no match article was created."
+            )
             return 0
+        logger.info("CricAPI confirms live/recent match activity; starting Cricbuzz lookup.")
         cricbuzz_matches, match_record = fetch_cricbuzz_live_and_scorecard(
             os.environ.get("RAPIDAPI_KEY", "").strip()
         )

@@ -37,7 +37,7 @@ export async function onRequestGet(context) {
   const origin = SITE_ORIGIN;
 
   const { results } = await env.DB.prepare(
-    "SELECT slug, title_hi, slides_hi_json, title_en, slides_en_json, created_at FROM posts ORDER BY created_at DESC LIMIT 12000"
+    "SELECT slug, title_hi, slides_hi_json, title_en, slides_en_json, created_at FROM posts WHERE category = 'Cricket' ORDER BY created_at DESC LIMIT 12000"
   ).all();
 
   const posts = Array.isArray(results) ? results : [];

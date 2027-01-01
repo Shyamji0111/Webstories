@@ -451,6 +451,77 @@ def archive_match_json(record: dict[str, Any]) -> bool:
     return True
 
 
+
+MATCH_ARCHIVE_RETENTION_DAYS = 30
+
+
+def cleanup_expired_match_archives(retention_days: int = MATCH_ARCHIVE_RETENTION_DAYS) -> int:
+    """Delete only valid match JSON files whose captured_at is older than retention_days."""
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not token or not repo:
+        logger.warning("Match archive cleanup skipped: GitHub token/repository unavailable.")
+        return 0
+    if retention_days < 1:
+        raise ValueError("retention_days must be at least 1")
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    directory_url = f"https://api.github.com/repos/{repo}/contents/data/matches"
+    response = requests.get(directory_url, headers=headers, timeout=REQUEST_TIMEOUT)
+    if response.status_code == 404:
+        logger.info("No match archive directory exists yet; cleanup skipped.")
+        return 0
+    response.raise_for_status()
+    entries = response.json()
+    if not isinstance(entries, list):
+        logger.warning("Match archive cleanup skipped: GitHub returned an unexpected directory payload.")
+        return 0
+
+    cutoff = datetime.now(timezone.utc).timestamp() - retention_days * 86400
+    deleted = 0
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("type") != "file":
+            continue
+        name = str(entry.get("name") or "")
+        sha = str(entry.get("sha") or "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+\\.json", name) or not sha:
+            continue
+        download_url = entry.get("download_url")
+        if not download_url:
+            continue
+        try:
+            data_response = requests.get(download_url, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
+            data_response.raise_for_status()
+            record = data_response.json()
+            captured_at = datetime.fromisoformat(str(record.get("captured_at") or "").replace("Z", "+00:00"))
+            if captured_at.tzinfo is None:
+                captured_at = captured_at.replace(tzinfo=timezone.utc)
+            if captured_at.timestamp() >= cutoff:
+                continue
+        except Exception as exc:
+            # Never delete a file when its timestamp or JSON cannot be verified.
+            logger.warning("Keeping match archive %s because its age could not be verified: %s", name, exc)
+            continue
+
+        delete_url = f"https://api.github.com/repos/{repo}/contents/data/matches/{name}"
+        deleted_response = requests.delete(
+            delete_url,
+            headers=headers,
+            json={"message": f"Remove match archive older than {retention_days} days: {name}", "sha": sha},
+            timeout=REQUEST_TIMEOUT,
+        )
+        if deleted_response.status_code == 200:
+            deleted += 1
+            logger.info("Deleted expired match archive %s", name)
+        else:
+            logger.warning("Could not delete expired archive %s (HTTP %s)", name, deleted_response.status_code)
+    logger.info("Match archive cleanup finished: %d file(s) deleted.", deleted)
+    return deleted
+
 def fetch_google_trends_india(limit: int = 20) -> list[str]:
     headers = {"User-Agent": USER_AGENT, "Accept": "application/rss+xml, application/xml, text/xml"}
     try:
@@ -1475,6 +1546,7 @@ def main() -> int:
     cf_db_id = require_env("CF_D1_DATABASE_ID")
     cf_api_token = require_env("CF_API_TOKEN")
     ensure_images_table(cf_account_id, cf_db_id, cf_api_token)
+    cleanup_expired_match_archives()
 
     gemini_model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
     post_language = normalize_post_language(os.environ.get("POST_LANGUAGE", "BOTH"))

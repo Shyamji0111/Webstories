@@ -811,6 +811,15 @@ def insert_post_to_d1(
     images: list[dict[str, Any]],
     keywords_used: str,
 ) -> None:
+    if len(images) != 4:
+        raise RuntimeError(f"Expected exactly 4 images before D1 insert; received {len(images)}.")
+    for image_index, image in enumerate(images):
+        image_bytes = image.get("data") or b""
+        if not image_bytes or len(image_bytes) > 100 * 1024:
+            raise ValueError(f"Image {image_index + 1} is empty or exceeds the 100 KB limit.")
+        if not image.get("width") or not image.get("height"):
+            raise ValueError(f"Image {image_index + 1} is missing valid dimensions.")
+
     sql = """
         INSERT OR IGNORE INTO posts (
             source_hash, slug, category,
@@ -819,61 +828,57 @@ def insert_post_to_d1(
             images_json, keywords_used
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     """
-    params = [source_hash, slug, category, title_hi, content_hi,
+    params = [
+        source_hash, slug, category, title_hi, content_hi,
         json.dumps(slides_hi, ensure_ascii=False) if slides_hi else None,
         title_en, content_en,
         json.dumps(slides_en, ensure_ascii=False) if slides_en else None,
-        "[]", keywords_used[:1000] if keywords_used else None]
-    if len(images) != 4:
-        raise RuntimeError(f"Expected exactly 4 images before D1 insert; received {len(images)}.")
-    for image_index, image in enumerate(images):
-        if len(image.get("data") or b"") > 100 * 1024:
-            raise ValueError(f"Refusing to store image {image_index + 1} over 100 KB.")
+        "[]", keywords_used[:1000] if keywords_used else None,
+    ]
     d1_query(account_id, database_id, api_token, sql, params)
-    rows = d1_query(account_id, database_id, api_token,
-        "SELECT id FROM posts WHERE source_hash = ? LIMIT 1;", [source_hash])
+    rows = d1_query(
+        account_id, database_id, api_token,
+        "SELECT id FROM posts WHERE source_hash = ? LIMIT 1;", [source_hash],
+    )
     if not rows:
-        raise RuntimeError("D1 did not return the inserted post after INSERT OR IGNORE.")
+        raise RuntimeError("D1 did not return the post after INSERT OR IGNORE.")
+
     post_id = int(rows[0]["id"])
-    # Remove any partial images from an earlier failed attempt. The post remains
-    # retryable until all four fresh image rows and images_json are written.
+    # Clear partial image rows left by a previous interrupted attempt. A post is
+    # considered published only after all four image rows and image URLs are saved.
     d1_query(account_id, database_id, api_token,
         "DELETE FROM images WHERE post_id = ?;", [post_id])
     d1_query(account_id, database_id, api_token,
         "UPDATE posts SET images_json = '[]' WHERE id = ?;", [post_id])
+
     image_urls: list[str] = []
-        for image_index, image in enumerate(images):
-            image_bytes = image["data"]
-            image_size = len(image_bytes)
-            if image_size > 100 * 1024:
-                raise ValueError(f"Refusing to store image {image_index + 1} over 100 KB ({image_size} bytes)")
-            alt = str(image.get("alt") or title_hi or title_en or category)[:300]
-            prompt = str(image.get("prompt") or "")[:1000]
-            insert_image_sql = (
-                "INSERT INTO images "
-                "(post_id, image_data, mime_type, image_size, width, height, alt_text, image_prompt, image_source) "
-                "VALUES (?, unhex(?), 'image/webp', ?, ?, ?, ?, ?, 'workers_ai');"
-            )
-            d1_query(
-                account_id, database_id, api_token, insert_image_sql,
-                [post_id, image_bytes.hex(), image_size, int(image["width"]), int(image["height"]), alt, prompt],
-            )
-            image_rows = d1_query(account_id, database_id, api_token,
-                "SELECT id FROM images WHERE post_id = ? ORDER BY id DESC LIMIT 1;", [post_id])
-            if image_rows:
-                image_urls.append("/image/" + str(image_rows[0]["id"]))
-        if len(image_urls) != 4:
-            raise RuntimeError(f"Expected 4 stored images (1 article cover + 3 Web Story images), stored {len(image_urls)}.")
-        d1_query(account_id, database_id, api_token,
-            "UPDATE posts SET images_json = ? WHERE id = ?;",
-            [json.dumps(image_urls), post_id])
+    for image_index, image in enumerate(images):
+        image_bytes = image["data"]
+        alt = str(image.get("alt") or title_hi or title_en or category)[:300]
+        prompt = str(image.get("prompt") or "")[:1000]
+        d1_query(
+            account_id, database_id, api_token,
+            "INSERT INTO images "
+            "(post_id, image_data, mime_type, image_size, width, height, alt_text, image_prompt, image_source) "
+            "VALUES (?, unhex(?), 'image/webp', ?, ?, ?, ?, ?, 'workers_ai');",
+            [post_id, image_bytes.hex(), len(image_bytes), int(image["width"]), int(image["height"]), alt, prompt],
+        )
+        image_rows = d1_query(
+            account_id, database_id, api_token,
+            "SELECT id FROM images WHERE post_id = ? ORDER BY id DESC LIMIT 1;", [post_id],
+        )
+        if not image_rows:
+            raise RuntimeError(f"D1 did not return the ID for stored image {image_index + 1}.")
+        image_urls.append("/image/" + str(image_rows[0]["id"]))
+
     if len(image_urls) != 4:
         raise RuntimeError(f"Expected 4 stored images, stored {len(image_urls)}.")
-    d1_query(account_id, database_id, api_token,
+    d1_query(
+        account_id, database_id, api_token,
         "UPDATE posts SET images_json = ? WHERE id = ?;",
-        [json.dumps(image_urls), post_id])
+        [json.dumps(image_urls), post_id],
+    )
     logger.info("Saved post %s (%s) with %d WebP images (1 cover + 3 Web Story)", slug, category, len(image_urls))
-
 
 def pick_targets_for_run(
     account_id: str,

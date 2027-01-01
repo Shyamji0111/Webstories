@@ -31,7 +31,7 @@ function renderBatterTable(team) {
   if (!rows.length) return "";
   return `<h3>Batting — ${esc(team.batTeamName || "Innings")}</h3>
   <div class="table-wrap"><table><thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead><tbody>
-  ${rows.map((p) => `<tr><td>${esc(p.batName || p.name || "—")}${p.outDesc ? `<small>${esc(p.outDesc)}</small>` : ""}</td><td>${esc(p.runs ?? "—")}</td><td>${esc(p.balls ?? "—")}</td><td>${esc(p.fours ?? "—")}</td><td>${esc(p.sixes ?? "—")}</td><td>${esc(p strikeRate ?? p.strike_rate ?? "—")}</td></tr>`).join("")}
+  ${rows.map((p) => `<tr><td>${esc(p.batName || p.name || "—")}${p.outDesc ? `<small>${esc(p.outDesc)}</small>` : ""}</td><td>${esc(p.runs ?? "—")}</td><td>${esc(p.balls ?? "—")}</td><td>${esc(p.fours ?? "—")}</td><td>${esc(p.sixes ?? "—")}</td><td>${esc(p.strikeRate ?? p.strike_rate ?? "—")}</td></tr>`).join("")}
   </tbody></table></div>`;
 }
 

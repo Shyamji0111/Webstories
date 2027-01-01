@@ -629,14 +629,17 @@ def collect_live_high_volume_keywords(
 
 def prioritize_by_trends(items: list[dict[str, str]], trends: list[str]) -> list[dict[str, str]]:
     if not trends or not items:
-        return items
-    trend_tokens = [t.lower() for t in trends if len(t) >= 3]
+        return []
+    trend_tokens = [re.sub(r"\\s+", " ", t).strip().casefold() for t in trends if len(t.strip()) >= 3]
 
     def _score(item: dict[str, str]) -> int:
-        haystack = f"{item['title']} {item['summary']}".lower()
-        return sum(1 for tok in trend_tokens if tok in haystack)
+        haystack = f"{item.get('title', '')} {item.get('summary', '')}".casefold()
+        return sum(1 for tok in trend_tokens if tok and tok in haystack)
 
-    return sorted(items, key=_score, reverse=True)
+    # The scheduled publisher is a trending-news publisher, not a general RSS
+    # rewriter. Never publish a headline solely because it appeared in Google News.
+    matched = [item for item in items if _score(item) > 0]
+    return sorted(matched, key=_score, reverse=True)
 
 
 def fetch_live_cricket_context(api_key: str) -> str:
@@ -755,9 +758,19 @@ def post_exists_by_hash(
         account_id,
         database_id,
         api_token,
-        "SELECT id FROM posts WHERE source_hash = ? LIMIT 1;",
+        """
+        SELECT p.id
+        FROM posts AS p
+        WHERE p.source_hash = ?
+          AND json_valid(p.images_json) = 1
+          AND json_array_length(p.images_json) = 4
+          AND (SELECT COUNT(*) FROM images AS i WHERE i.post_id = p.id) = 4
+        LIMIT 1;
+        """,
         [source_hash],
     )
+    # An incomplete post is deliberately considered retryable. This allows a later
+    # workflow run to repair a previous partial D1 image write instead of skipping it.
     return len(rows) > 0
 
 
@@ -811,12 +824,24 @@ def insert_post_to_d1(
         title_en, content_en,
         json.dumps(slides_en, ensure_ascii=False) if slides_en else None,
         "[]", keywords_used[:1000] if keywords_used else None]
+    if len(images) != 4:
+        raise RuntimeError(f"Expected exactly 4 images before D1 insert; received {len(images)}.")
+    for image_index, image in enumerate(images):
+        if len(image.get("data") or b"") > 100 * 1024:
+            raise ValueError(f"Refusing to store image {image_index + 1} over 100 KB.")
     d1_query(account_id, database_id, api_token, sql, params)
     rows = d1_query(account_id, database_id, api_token,
         "SELECT id FROM posts WHERE source_hash = ? LIMIT 1;", [source_hash])
-    if rows and images:
-        post_id = int(rows[0]["id"])
-        image_urls: list[str] = []
+    if not rows:
+        raise RuntimeError("D1 did not return the inserted post after INSERT OR IGNORE.")
+    post_id = int(rows[0]["id"])
+    # Remove any partial images from an earlier failed attempt. The post remains
+    # retryable until all four fresh image rows and images_json are written.
+    d1_query(account_id, database_id, api_token,
+        "DELETE FROM images WHERE post_id = ?;", [post_id])
+    d1_query(account_id, database_id, api_token,
+        "UPDATE posts SET images_json = '[]' WHERE id = ?;", [post_id])
+    image_urls: list[str] = []
         for image_index, image in enumerate(images):
             image_bytes = image["data"]
             image_size = len(image_bytes)
@@ -842,7 +867,12 @@ def insert_post_to_d1(
         d1_query(account_id, database_id, api_token,
             "UPDATE posts SET images_json = ? WHERE id = ?;",
             [json.dumps(image_urls), post_id])
-    logger.info("Saved post %s (%s) with %d WebP images (1 cover + 3 Web Story)", slug, category, len(images))
+    if len(image_urls) != 4:
+        raise RuntimeError(f"Expected 4 stored images, stored {len(image_urls)}.")
+    d1_query(account_id, database_id, api_token,
+        "UPDATE posts SET images_json = ? WHERE id = ?;",
+        [json.dumps(image_urls), post_id])
+    logger.info("Saved post %s (%s) with %d WebP images (1 cover + 3 Web Story)", slug, category, len(image_urls))
 
 
 def pick_targets_for_run(
@@ -1476,7 +1506,8 @@ def main() -> int:
             os.environ.get("RAPIDAPI_KEY", "").strip()
         )
         if match_record:
-            archive_match_json(match_record)
+            if not archive_match_json(match_record):
+                raise RuntimeError("Cricbuzz match JSON archive failed; refusing to publish a scorecard story without its archive.")
             info = (match_record.get("match") or {}).get("matchInfo") or {}
             teams = " vs ".join(
                 str((info.get(key) or {}).get("teamName") or (info.get(key) or {}).get("teamSName") or "")

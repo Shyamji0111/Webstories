@@ -1264,84 +1264,171 @@ def _fallback_image(title: str, category: str, prompt: str, width: int = 1200, h
     draw.text((72, 440), "BHARAT PLUS WEBSTORIE", font=small, fill=(170, 190, 210))
     return image
 
-def _encode_webp(picture: Image.Image, width: int, height: int) -> dict[str, Any]:
+def _fit_image(picture: Image.Image, width: int, height: int) -> Image.Image:
+    """Normalize model output to the exact story canvas before adding any overlays."""
     from PIL import ImageOps
-    fitted = ImageOps.fit(picture.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
-    output = io.BytesIO()
-    data = b""
-    for quality in (82, 74, 66, 58, 50, 42, 34, 26, 18, 12, 8):
-        output.seek(0)
-        output.truncate(0)
-        fitted.save(output, format="WEBP", quality=quality, method=6)
-        data = output.getvalue()
-        if len(data) <= 100 * 1024:
-            break
-    if len(data) > 100 * 1024:
-        # Keep the requested dimensions; use lossless-detail reduction before a final low-quality WebP pass.
-        fitted = fitted.quantize(colors=96, method=Image.Quantize.MEDIANCUT).convert("RGB")
+    return ImageOps.fit(
+        picture.convert("RGB"),
+        (width, height),
+        method=Image.Resampling.LANCZOS,
+        centering=(0.5, 0.42),
+    )
+
+
+def _encode_webp(picture: Image.Image, width: int, height: int) -> dict[str, Any]:
+    """Encode a crisp WebP, aiming for 85 KB and never exceeding the 100 KB D1 limit."""
+    fitted = _fit_image(picture, width, height)
+    best_data: bytes | None = None
+    # Start with good visual quality and step down only as far as file size requires.
+    for quality in (84, 78, 72, 66, 60, 54, 48, 42, 36, 30, 24, 20, 16, 12):
         output = io.BytesIO()
-        fitted.save(output, format="WEBP", quality=5, method=6)
+        fitted.save(
+            output,
+            format="WEBP",
+            quality=quality,
+            method=6,
+            lossless=False,
+            exact=False,
+        )
         data = output.getvalue()
-    if len(data) > 100 * 1024:
-        raise ValueError(f"Could not compress WebP below 100 KB ({len(data)} bytes)")
-    return {"data": data, "width": width, "height": height}
+        if best_data is None or len(data) < len(best_data):
+            best_data = data
+        if len(data) <= 85 * 1024:
+            best_data = data
+            break
+
+    if best_data is None or len(best_data) > 100 * 1024:
+        raise ValueError(
+            f"Could not compress WebP below the 100 KB hard limit "
+            f"({len(best_data) if best_data else 0} bytes)"
+        )
+    if len(best_data) > 85 * 1024:
+        logger.warning(
+            "WebP is within the 100 KB hard limit but above the 85 KB target: %d bytes",
+            len(best_data),
+        )
+    return {"data": best_data, "width": width, "height": height}
 
 
-def generate_workers_ai_image(account_id: str, api_token: str, title: str, category: str, image_prompt: str, width: int = 1200, height: int = 675, image_subject: dict[str, str] | None = None) -> dict[str, Any]:
+def generate_workers_ai_image(
+    account_id: str,
+    api_token: str,
+    title: str,
+    category: str,
+    image_prompt: str,
+    width: int = 1200,
+    height: int = 675,
+    image_subject: dict[str, str] | None = None,
+) -> dict[str, Any]:
     subject = image_subject or {}
     player_name = str(subject.get("player_name") or "").strip()
     team = str(subject.get("team") or "").strip()
     role = str(subject.get("role") or "").strip()
     action = str(subject.get("action") or "").strip()
+
     subject_prompt = ""
     if player_name:
         subject_prompt = (
-            f" Main subject: {player_name}, recognizable Indian cricket player likeness, "
-            f"playing for {team or 'India'}, role {role or 'cricketer'}, "
-            f"depicted doing this action: {action or 'focused cricket action'}. "
-            "Keep one consistent adult face, realistic anatomy, correct cricket equipment, "
-            "natural hands, no extra fingers, no duplicated limbs. This is an AI-generated editorial illustration, not a documentary match photograph."
+            f" Main subject: {player_name}; team: {team or 'not specified'}; "
+            f"role: {role or 'cricketer'}; action: {action or 'dynamic cricket action'}. "
+            "Create a respectful, plausible editorial likeness, not an exact identity claim. "
         )
-    prompt = (image_prompt or f"Editorial cricket news illustration about {title}, category {category}").strip()
-    prompt = "Create a premium photorealistic AI-generated cricket editorial image, no lettering, no watermark. " + subject_prompt + " " + prompt
+    prompt = (
+        "Create a premium, photorealistic sports-editorial cricket photograph. "
+        "One clear main subject, decisive action, anatomically correct adult athlete, "
+        "natural hands and fingers, realistic cricket bat and ball, believable stadium lighting, "
+        "sharp face and subject, clean uncluttered background, strong foreground-background separation. "
+        "Professional sports photojournalism composition, high detail, natural skin texture, "
+        "correct perspective. No text, no letters, no numbers, no logos, no watermark, "
+        "no collage, no split panels, no duplicate people, no extra limbs. "
+        + subject_prompt
+        + (image_prompt or f"Cricket editorial scene about {title}, {category}.")
+    ).strip()
+
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CF_AI_MODEL}"
     headers = {"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}
-    picture = None
-    try:
-        response = requests.post(endpoint, headers=headers, json={"prompt": prompt}, timeout=120)
-        response.raise_for_status()
-        payload = response.json()
-        encoded = (payload.get("result") or {}).get("image")
-        if encoded:
-            picture = Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGB")
-    except Exception as exc:
-        logger.warning("Workers AI image generation failed; using Pillow fallback: %s", exc)
-    if picture is None:
-        picture = _fallback_image(title, category, prompt, width, height)
-    # Add verified player identity as a crisp, deterministic Pillow lower-third.
-    # The jersey number is shown only when Gemini found it explicitly in source facts.
-    if player_name:
-        draw = ImageDraw.Draw(picture)
-        scale = max(1, width // 720)
-        margin = 22 * scale
-        panel_h = 72 * scale
-        y0 = height - panel_h - margin
-        draw.rounded_rectangle((margin, y0, width - margin, height - margin), radius=14 * scale, fill=(8, 18, 30))
+    picture: Image.Image | None = None
+    last_error = ""
+    for attempt in range(1, 3):
         try:
-            font = ImageFont.truetype("DejaVuSans-Bold.ttf", 25 * scale)
-            number_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 30 * scale)
+            response = requests.post(
+                endpoint,
+                headers=headers,
+                json={"prompt": prompt},
+                timeout=120,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            encoded = (payload.get("result") or {}).get("image")
+            if not encoded:
+                raise ValueError("Workers AI response did not contain result.image")
+            raw_image = base64.b64decode(encoded, validate=True)
+            with Image.open(io.BytesIO(raw_image)) as decoded:
+                decoded.load()
+                picture = decoded.convert("RGB")
+            break
+        except Exception as exc:
+            last_error = str(exc)
+            logger.warning(
+                "Workers AI image attempt %d/2 failed: %s",
+                attempt,
+                last_error[:240],
+            )
+            if attempt < 2:
+                time.sleep(2)
+
+    if picture is None:
+        # Keep the publishing pipeline alive, but make the fallback visible in logs.
+        logger.error("Workers AI failed twice; using a text fallback for: %s", title[:100])
+        picture = _fallback_image(title, category, prompt, width, height)
+
+    # Fit first, then draw the lower-third in final output coordinates. This avoids
+    # misplaced/cropped labels when the model returns a different source resolution.
+    fitted = _fit_image(picture, width, height)
+    if player_name:
+        draw = ImageDraw.Draw(fitted)
+        scale = max(1, min(width, height) // 720)
+        margin = 18 * scale
+        panel_h = 68 * scale
+        y0 = height - panel_h - margin
+        draw.rounded_rectangle(
+            (margin, y0, width - margin, height - margin),
+            radius=12 * scale,
+            fill=(8, 18, 30),
+        )
+        try:
+            font = ImageFont.truetype("DejaVuSans-Bold.ttf", 23 * scale)
+            number_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 27 * scale)
         except OSError:
             font = ImageFont.load_default()
             number_font = font
         label = player_name.upper()
         if team:
             label += f"  |  {team.upper()}"
-        draw.text((margin + 18 * scale, y0 + 10 * scale), label[:64], font=font, fill=(255, 255, 255))
+        draw.text((margin + 14 * scale, y0 + 8 * scale), label[:64], font=font, fill=(255, 255, 255))
         jersey_number = str(subject.get("jersey_number") or "").strip()
         if re.fullmatch(r"[0-9]{1,2}", jersey_number):
-            draw.text((margin + 18 * scale, y0 + 39 * scale), f"JERSEY  {jersey_number}", font=number_font, fill=(255, 214, 90))
-    optimized = _encode_webp(picture, width, height)
-    return {"data": optimized["data"], "width": optimized["width"], "height": optimized["height"], "alt": title, "prompt": prompt}
+            draw.text(
+                (margin + 14 * scale, y0 + 36 * scale),
+                f"JERSEY  {jersey_number}",
+                font=number_font,
+                fill=(255, 214, 90),
+            )
+
+    optimized = _encode_webp(fitted, width, height)
+    logger.info(
+        "Image ready: %dx%d, %.1f KB WebP (target <=85 KB, hard limit 100 KB)",
+        width,
+        height,
+        len(optimized["data"]) / 1024,
+    )
+    return {
+        "data": optimized["data"],
+        "width": optimized["width"],
+        "height": optimized["height"],
+        "alt": title,
+        "prompt": prompt,
+    }
 
 
 # Entrypoint

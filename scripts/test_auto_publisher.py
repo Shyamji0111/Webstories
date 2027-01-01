@@ -7,7 +7,8 @@ from auto_publisher import (
     filter_relevant_keywords,
     normalize_slides,
     validate_article_language,
-    cricapi_has_priority_match,
+    classify_cricapi_match,
+    summarize_cricapi_matches,
     prioritize_by_trends,
     is_expired_match_archive,
     _encode_webp,
@@ -89,17 +90,38 @@ class EditorialGuardTests(unittest.TestCase):
         self.assertLessEqual(len(encoded["data"]), 100 * 1024)
         self.assertTrue(encoded["data"].startswith(b"RIFF"))
 
-    def test_cricapi_priority_gate_accepts_india_match(self):
-        self.assertTrue(cricapi_has_priority_match([{"name": "India vs Australia"}]))
+    def test_cricapi_classifies_live_match_from_flags(self):
+        self.assertEqual(classify_cricapi_match({"matchStarted": True, "matchEnded": False}), "live")
 
-    def test_cricapi_priority_gate_accepts_major_tournament(self):
-        self.assertTrue(cricapi_has_priority_match([{"series": "ICC World Cup"}]))
+    def test_cricapi_classifies_recent_match_from_flags(self):
+        self.assertEqual(classify_cricapi_match({"matchStarted": True, "matchEnded": True}), "recent")
 
-    def test_cricapi_priority_gate_rejects_unimportant_match(self):
-        self.assertFalse(cricapi_has_priority_match([{"name": "Local club friendly"}]))
+    def test_cricapi_classifies_upcoming_match_from_flags(self):
+        self.assertEqual(classify_cricapi_match({"matchStarted": False, "matchEnded": False}), "upcoming")
 
-    def test_cricapi_priority_gate_rejects_empty_response(self):
-        self.assertFalse(cricapi_has_priority_match([]))
+    def test_cricapi_status_text_fallback(self):
+        self.assertEqual(classify_cricapi_match({"status": "Australia won by 5 wickets"}), "recent")
+        self.assertEqual(classify_cricapi_match({"status": "Match not started"}), "upcoming")
+
+    def test_cricapi_summary_separates_live_recent_upcoming(self):
+        result = summarize_cricapi_matches([
+            {"matchStarted": True, "matchEnded": False},
+            {"matchStarted": True, "matchEnded": True},
+            {"matchStarted": False, "matchEnded": False},
+        ])
+        self.assertEqual(len(result["live"]), 1)
+        self.assertEqual(len(result["recent"]), 1)
+        self.assertEqual(len(result["upcoming"]), 1)
+
+    def test_upcoming_only_does_not_qualify_for_cricbuzz_gate(self):
+        result = summarize_cricapi_matches([{"matchStarted": False, "matchEnded": False}])
+        self.assertFalse(result["live"] or result["recent"])
+
+    def test_live_or_recent_qualifies_for_cricbuzz_gate(self):
+        live = summarize_cricapi_matches([{"matchStarted": True, "matchEnded": False}])
+        recent = summarize_cricapi_matches([{"matchStarted": True, "matchEnded": True}])
+        self.assertTrue(live["live"] or live["recent"])
+        self.assertTrue(recent["live"] or recent["recent"])
 
     def test_unrelated_player_with_shared_surname_is_removed(self):
         title = "Nathan Smith's landmark year capped with major cricket records"

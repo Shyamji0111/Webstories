@@ -417,7 +417,7 @@ def archive_match_json(record: dict[str, Any]) -> bool:
     elif check.status_code != 404:
         logger.warning("GitHub archive lookup failed HTTP %s: %s", check.status_code, check.text[:200])
         return False
-    content = base64.b64encode((json.dumps(record, ensure_ascii=False, indent=2) + "\\n").encode("utf-8")).decode("ascii")
+    content = base64.b64encode((json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode("utf-8")).decode("ascii")
     body = {"message": f"Update cricket match scorecard {match_id}", "content": content}
     if existing_sha:
         body["sha"] = existing_sha
@@ -1358,17 +1358,17 @@ def main() -> int:
 
     live_cricket_context = ""
     if cricapi_matches:
-        live_cricket_context += "CricAPI match status snapshot (fetched during this manual run):\\n"
+        live_cricket_context += "CricAPI match status snapshot (fetched during this manual run):\n"
         for match in cricapi_matches[:8]:
             live_cricket_context += (
                 f"- {match.get('name') or match.get('matchType') or 'Cricket match'} | "
                 f"status={match.get('status') or 'not specified'} | "
-                f"date={match.get('dateTimeGMT') or match.get('date') or 'not specified'}\\n"
+                f"date={match.get('dateTimeGMT') or match.get('date') or 'not specified'}\n"
             )
     if match_record:
         live_cricket_context += (
-            "\\nCricbuzz live match and scorecard JSON (source of match statistics; "
-            "do not infer missing values):\\n"
+            "\nCricbuzz live match and scorecard JSON (source of match statistics; "
+            "do not infer missing values):\n"
             + json.dumps(match_record, ensure_ascii=False)[:18000]
         )
 

@@ -8,6 +8,7 @@ from auto_publisher import (
     validate_article_language,
     cricapi_has_priority_match,
     prioritize_by_trends,
+    is_expired_match_archive,
     _encode_webp,
 )
 
@@ -24,6 +25,14 @@ class EditorialGuardTests(unittest.TestCase):
     def test_google_news_publishes_nothing_without_trend_matches(self):
         items = [{"title": "Unrelated cricket report", "summary": "No matching trend"}]
         self.assertEqual(prioritize_by_trends(items, ["Bollywood actor"]), [])
+
+    def test_match_archive_expires_only_after_30_days(self):
+        now = __import__("datetime").datetime(2027, 1, 1, tzinfo=__import__("datetime").timezone.utc)
+        self.assertTrue(is_expired_match_archive("2026-11-30T00:00:00Z", now=now))
+        self.assertFalse(is_expired_match_archive("2026-12-15T00:00:00Z", now=now))
+
+    def test_invalid_match_archive_timestamp_is_never_deleted(self):
+        self.assertFalse(is_expired_match_archive("not-a-date"))
 
     def test_pillow_webp_keeps_exact_landscape_dimensions_and_under_100kb(self):
         source = Image.new("RGB", (1024, 1024), (40, 110, 160))

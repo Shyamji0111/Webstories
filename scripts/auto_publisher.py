@@ -67,8 +67,8 @@ YOUTUBE_SUGGEST_HI = (
     "https://suggestqueries.google.com/complete/search"
     "?client=firefox&ds=yt&hl=hi&gl=IN&q={query}"
 )
-GOOGLE_NEWS_RSS_HI = "https://news.google.com/rss/search?q={query}+when%3A1h&hl=hi&gl=IN&ceid=IN:hi"
-GOOGLE_NEWS_RSS_EN = "https://news.google.com/rss/search?q={query}+when%3A1h&hl=en-IN&gl=IN&ceid=IN:en"
+GOOGLE_NEWS_RSS_HI = "https://news.google.com/rss/search?q={query}+when%3A2h&hl=hi&gl=IN&ceid=IN:hi"
+GOOGLE_NEWS_RSS_EN = "https://news.google.com/rss/search?q={query}+when%3A2h&hl=en-IN&gl=IN&ceid=IN:en"
 MAX_HIGH_VOLUME_KEYWORDS = 15
 MIN_HIGH_VOLUME_KEYWORDS = 10
 
@@ -1343,57 +1343,73 @@ def main() -> int:
     ensure_images_table(cf_account_id, cf_db_id, cf_api_token)
 
     gemini_model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
-    cricket_api_key = os.environ.get("CRICKET_API_KEY", "").strip()
     post_language = normalize_post_language(os.environ.get("POST_LANGUAGE", "BOTH"))
+    publish_mode = os.environ.get("PUBLISH_MODE", "CRICBUZZ").strip().upper()
+    if publish_mode not in {"GOOGLE_NEWS", "CRICBUZZ"}:
+        raise RuntimeError("PUBLISH_MODE must be GOOGLE_NEWS or CRICBUZZ")
 
     logger.info(
-        "Starting Bharat Plus Webstorie publisher (POST_LANGUAGE=%s, GEMINI_MODEL_CHAIN=%s)",
-        post_language,
-        build_gemini_model_chain(gemini_model),
+        "Starting Bharat Plus Webstorie publisher (MODE=%s, POST_LANGUAGE=%s, GEMINI_MODEL_CHAIN=%s)",
+        publish_mode, post_language, build_gemini_model_chain(gemini_model),
     )
 
-    # Manual-run only: make one request to each provider, with no background polling.
     trends_india = fetch_google_trends_india()
-    cricapi_matches = fetch_cricapi_matches(cricket_api_key)
-    cricbuzz_live_matches, match_record = fetch_cricbuzz_live_and_scorecard(
-        os.environ.get("RAPIDAPI_KEY", "").strip()
-    )
-    if match_record:
-        archive_match_json(match_record)
-
-    # Prefer genuinely fresh Google News cricket items (strictly <= 10 minutes old).
-    fresh_news = fetch_google_news_fresh_items(max_age_minutes=10, limit=20)
-    fresh_news = prioritize_by_trends(fresh_news, trends_india)
-
     live_cricket_context = ""
-    if cricapi_matches:
-        live_cricket_context += "CricAPI match status snapshot (fetched during this manual run):\n"
-        for match in cricapi_matches[:8]:
-            live_cricket_context += (
-                f"- {match.get('name') or match.get('matchType') or 'Cricket match'} | "
-                f"status={match.get('status') or 'not specified'} | "
-                f"date={match.get('dateTimeGMT') or match.get('date') or 'not specified'}\n"
-            )
-    if match_record:
+    targets: list[dict[str, str]] = []
+
+    if publish_mode == "GOOGLE_NEWS":
+        # Scheduled path: Google News only. Never call CricAPI or Cricbuzz in this mode.
+        fresh_news = fetch_google_news_fresh_items(max_age_minutes=120, limit=20)
+        fresh_news = prioritize_by_trends(fresh_news, trends_india)
+        targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, fresh_news)
+        if not targets:
+            logger.info("No new Google News cricket items in the two-hour window; nothing to publish.")
+            return 0
+        logger.info("Google News mode selected %d candidate(s).", len(targets))
+    else:
+        # Manual path: fetch CricAPI + Cricbuzz now; do not depend on a Google News headline.
+        cricapi_matches = fetch_cricapi_matches(os.environ.get("CRICKET_API_KEY", "").strip())
+        cricbuzz_matches, match_record = fetch_cricbuzz_live_and_scorecard(
+            os.environ.get("RAPIDAPI_KEY", "").strip()
+        )
+        if match_record:
+            archive_match_json(match_record)
+            info = (match_record.get("match") or {}).get("matchInfo") or {}
+            teams = " vs ".join(
+                str((info.get(key) or {}).get("teamName") or (info.get(key) or {}).get("teamSName") or "")
+                for key in ("team1", "team2")
+            ).strip(" vs")
+            match_name = " ".join(
+                part for part in (str(info.get("seriesName") or ""), str(info.get("matchDesc") or "")) if part
+            ).strip()
+            title = " ".join(part for part in (teams, match_name) if part).strip() or f"Cricket match {match_record.get('match_id')}"
+            item = {
+                "category": "Cricket",
+                "title": title[:180],
+                "source_hash": compute_source_hash("cricbuzz:" + str(match_record.get("match_id"))),
+                "link": "",
+                "summary": "Verified Cricbuzz match and scorecard snapshot captured during this manual workflow run.",
+            }
+            targets = [item]
+        else:
+            logger.info("Manual Cricbuzz mode found no eligible India/major match scorecard; no match story created.")
+            return 0
+
+        if cricapi_matches:
+            live_cricket_context += "CricAPI match status snapshot (fetched during this manual run):\n"
+            for match in cricapi_matches[:8]:
+                live_cricket_context += (
+                    f"- {match.get('name') or match.get('matchType') or 'Cricket match'} | "
+                    f"status={match.get('status') or 'not specified'} | "
+                    f"date={match.get('dateTimeGMT') or match.get('date') or 'not specified'}\n"
+                )
         live_cricket_context += (
             "\nCricbuzz live match and scorecard JSON (source of match statistics; "
             "do not infer missing values):\n"
             + json.dumps(match_record, ensure_ascii=False)[:18000]
         )
 
-    # If no news headline is fresh enough, do not repackage an old headline as breaking news.
-    targets = pick_targets_for_run(
-        cf_account_id, cf_db_id, cf_api_token, fresh_news
-    )
-    if not targets and fresh_news:
-        logger.info("Fresh Google News items were already published; skipping duplicates.")
-        return 0
-    if not fresh_news:
-        logger.info("No Google News cricket headline is within 10 minutes; no news article will be fabricated.")
-        return 0
-
     published_count = 0
-
     for idx, item in enumerate(targets):
         if idx > 0:
             logger.info("Waiting %d seconds before next API call (free-tier RPM guard)...", API_CALL_DELAY_SECONDS)
@@ -1402,8 +1418,7 @@ def main() -> int:
         logger.info("Processing [%s] %s", item["category"], item["title"])
         try:
             kw_bundle = collect_live_high_volume_keywords(
-                item["title"],
-                item["category"],
+                item["title"], item["category"],
                 trends_india=trends_india,
                 max_keywords=MAX_HIGH_VOLUME_KEYWORDS,
             )
@@ -1411,10 +1426,7 @@ def main() -> int:
             keywords_csv = ", ".join(keywords_list)
 
             generated = generate_content_with_gemini(
-                gemini_api_key,
-                item,
-                live_cricket_context,
-                post_language,
+                gemini_api_key, item, live_cricket_context, post_language,
                 preferred_model=gemini_model,
                 news_grounding=kw_bundle["news_grounding"],
                 high_volume_keywords=keywords_list,
@@ -1441,28 +1453,19 @@ def main() -> int:
                 cf_account_id, cf_db_id, cf_api_token, generated["slug"], item["source_hash"]
             )
             insert_post_to_d1(
-                cf_account_id,
-                cf_db_id,
-                cf_api_token,
-                source_hash=item["source_hash"],
-                slug=final_slug,
-                category=item["category"],
-                title_hi=generated["title_hi"],
-                content_hi=generated["content_hi"],
-                slides_hi=generated["slides_hi"],
-                title_en=generated["title_en"],
-                content_en=generated["content_en"],
-                slides_en=generated["slides_en"],
-                images=image_assets,
-                keywords_used=keywords_csv,
+                cf_account_id, cf_db_id, cf_api_token,
+                source_hash=item["source_hash"], slug=final_slug, category=item["category"],
+                title_hi=generated["title_hi"], content_hi=generated["content_hi"],
+                slides_hi=generated["slides_hi"], title_en=generated["title_en"],
+                content_en=generated["content_en"], slides_en=generated["slides_en"],
+                images=image_assets, keywords_used=keywords_csv,
             )
             published_count += 1
         except Exception as exc:
             logger.error("Failed to publish '%s': %s", item["title"], exc)
 
-    logger.info("Run finished. Published %d/%d posts.", published_count, len(targets))
+    logger.info("Run finished. Mode=%s Published %d/%d posts.", publish_mode, published_count, len(targets))
     return 0 if published_count > 0 else 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

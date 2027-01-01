@@ -7,11 +7,24 @@ from auto_publisher import (
     normalize_slides,
     validate_article_language,
     cricapi_has_priority_match,
+    prioritize_by_trends,
     _encode_webp,
 )
 
 
 class EditorialGuardTests(unittest.TestCase):
+    def test_google_news_requires_a_matching_india_trend(self):
+        items = [
+            {"title": "Virat Kohli returns to cricket action", "summary": "India cricket update"},
+            {"title": "Unrelated domestic cricket report", "summary": "Local tournament"},
+        ]
+        selected = prioritize_by_trends(items, ["Virat Kohli"])
+        self.assertEqual([item["title"] for item in selected], ["Virat Kohli returns to cricket action"])
+
+    def test_google_news_publishes_nothing_without_trend_matches(self):
+        items = [{"title": "Unrelated cricket report", "summary": "No matching trend"}]
+        self.assertEqual(prioritize_by_trends(items, ["Bollywood actor"]), [])
+
     def test_pillow_webp_keeps_exact_landscape_dimensions_and_under_100kb(self):
         source = Image.new("RGB", (1024, 1024), (40, 110, 160))
         encoded = _encode_webp(source, 1200, 675)

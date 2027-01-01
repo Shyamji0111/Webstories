@@ -340,7 +340,7 @@ export async function onRequestGet(context) {
     headline: title,
     description: plainSummary,
     ...(absoluteHeroUrl ? { image: [absoluteHeroUrl] } : {}),
-    ...(isoDate ? { datePublished: isoDate } : {}),
+    ...(isoDate ? { datePublished: isoDate, dateModified: isoDate } : {}),
     articleSection: category,
     ...(keywordsList.length ? { keywords: keywordsList } : {}),
     author: { "@type": "Person", name: authorName, url: authorUrl },

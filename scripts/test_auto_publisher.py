@@ -12,6 +12,7 @@ from auto_publisher import (
     _cricbuzz_match_date,
     _is_completed_cricbuzz_match,
     _match_priority,
+    fetch_cricbuzz_live_and_scorecard,
     build_gemini_prompt,
     summarize_cricapi_matches,
     prioritize_by_trends,
@@ -293,6 +294,42 @@ class EditorialGuardTests(unittest.TestCase):
     def test_clean_english_article_passes_language_guard(self):
         content = "<p>" + ("This is a clear and factual English news report about the source story. " * 45) + "</p>"
         validate_article_language(content, "en")
+
+
+    def test_match_priority_reads_nested_cricbuzz_team_names(self):
+        match = {"matchInfo": {
+            "team1": {"teamName": "India", "teamSName": "IND"},
+            "team2": {"teamName": "Australia", "teamSName": "AUS"},
+            "seriesName": "International T20I",
+        }}
+        self.assertGreaterEqual(_match_priority(match), 165)
+
+    def test_completed_today_match_in_live_feed_is_not_missed(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+        start = datetime.combine(today, datetime.min.time(), tzinfo=ZoneInfo("Asia/Kolkata"))
+        epoch_ms = int(start.timestamp() * 1000)
+        live_match = {"matchInfo": {
+            "matchId": 987654,
+            "startDate": str(epoch_ms),
+            "state": "Complete",
+            "status": "India won by 6 wickets",
+            "team1": {"teamName": "India"},
+            "team2": {"teamName": "Australia"},
+            "seriesName": "India vs Australia T20I",
+            "matchDesc": "1st T20I",
+        }}
+        with patch("auto_publisher._rapidapi_get", side_effect=[
+            {"typeMatches": []},
+            {"matches": [live_match]},
+            {"scorecard": {"scoreCard": [{"inningsId": 1}]}},
+        ]):
+            matches, record = fetch_cricbuzz_live_and_scorecard("test-key")
+        self.assertEqual(len(matches), 1)
+        self.assertIsNotNone(record)
+        self.assertEqual(record["match_id"], "987654")
+        self.assertEqual(record["match_state"], "completed_today")
 
 
 if __name__ == "__main__":

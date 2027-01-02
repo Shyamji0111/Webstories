@@ -10,7 +10,7 @@
 const CACHE_CONTROL = "public, max-age=300, s-maxage=900";
 const SITE_ORIGIN = "https://webstorie.site";
 const SITE_NAME = "Bharat Plus Webstorie";
-const ALLOWED_CATEGORIES = ["All", "Cricket", "India", "World", "Politics", "Business", "Technology", "Entertainment", "Sports", "Science", "Education", "Other"];
+const ALLOWED_CATEGORIES = ["All", "Cricket", "Bharat Plus"];
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -139,7 +139,7 @@ export async function onRequestGet(context) {
     const active = cat === category ? ' class="tab active" aria-current="page"' : ' class="tab"';
     const label =
       lang === "hi"
-        ? { All: "सभी", Cricket: "क्रिकेट", India: "भारत", World: "दुनिया", Politics: "राजनीति", Business: "बिज़नेस", Technology: "टेक्नोलॉजी", Entertainment: "मनोरंजन", Sports: "खेल", Science: "विज्ञान", Education: "शिक्षा", Other: "अन्य" }[cat]
+        ? { All: "सभी", Cricket: "क्रिकेट", "Bharat Plus": "भारत प्लस" }[cat]
         : cat;
     return `<a${active} href="${escapeHtml(buildHomeUrl(cat, lang))}">${escapeHtml(label)}</a>`;
   }).join("\n        ");

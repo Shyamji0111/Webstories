@@ -24,6 +24,11 @@ const CATEGORY_LABELS_HI: Record<NewsCategory, string> = {
   Cricket: 'Bharat Plus',
 };
 
+const CATEGORY_LABELS_EN: Record<NewsCategory, string> = {
+  All: 'All',
+  Cricket: 'Bharat Plus',
+};
+
 export default function App() {
   const [route, setRoute] = useState<ActiveRoute>({ view: 'home' });
   const [category, setCategory] = useState<NewsCategory>('All');
@@ -94,7 +99,7 @@ export default function App() {
                         : 'border-transparent text-stone-600 hover:text-stone-900'
                     }`}
                   >
-                    {lang === 'hi' ? CATEGORY_LABELS_HI[cat] : cat}
+                    {lang === 'hi' ? CATEGORY_LABELS_HI[cat] : CATEGORY_LABELS_EN[cat]}
                   </button>
                 );
               })}
@@ -158,7 +163,7 @@ export default function App() {
                       ? lang === 'hi'
                         ? 'ताज़ा ख़बरें'
                         : 'Latest News'
-                      : `${lang === 'hi' ? CATEGORY_LABELS_HI[category] : category}`}
+                      : `${lang === 'hi' ? CATEGORY_LABELS_HI[category] : CATEGORY_LABELS_EN[category]}`}
                   </h1>
                   <p className="mt-1 text-sm text-stone-600">
                     {lang === 'hi'
@@ -170,7 +175,7 @@ export default function App() {
 
               {visiblePosts.length === 0 ? (
                 <div className="bg-white border border-stone-200 rounded-xl p-12 text-center">
-                  <p className="text-stone-600">No stories found in {category}.</p>
+                  <p className="text-stone-600">No stories found in {lang === 'hi' ? CATEGORY_LABELS_HI[category] : CATEGORY_LABELS_EN[category]}.</p>
                   <button
                     type="button"
                     onClick={() => openHome('All')}
@@ -338,7 +343,7 @@ export default function App() {
                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
                     <div className="absolute bottom-0 left-0 right-0 p-5 text-white">
                       <p className="text-[11px] font-semibold text-red-300 mb-1.5">
-                        {post.category} &middot; 8 slides
+                        {lang === 'hi' ? CATEGORY_LABELS_HI[post.category] : CATEGORY_LABELS_EN[post.category]} &middot; 8 slides
                       </p>
                       <h3 className="font-serif text-lg font-bold leading-snug">
                         {post[lang].title}

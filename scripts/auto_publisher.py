@@ -451,7 +451,17 @@ def _flatten_cricbuzz_matches(payload: dict[str, Any] | None) -> list[dict[str, 
 def _match_priority(match: dict[str, Any]) -> int:
     """Rank high-profile India and major international/tournament fixtures first."""
     info = match.get("matchInfo") or {}
-    text = " ".join(str(info.get(k) or "") for k in ("team1", "team2", "seriesName", "matchDesc", "matchFormat")).casefold()
+
+    def team_text(value: Any) -> str:
+        if isinstance(value, dict):
+            return " ".join(str(value.get(key) or "") for key in ("teamName", "teamSName", "teamShortName"))
+        return str(value or "")
+
+    text = " ".join([
+        team_text(info.get("team1")),
+        team_text(info.get("team2")),
+        *(str(info.get(k) or "") for k in ("seriesName", "matchDesc", "matchFormat")),
+    ]).casefold()
     score = 0
     if "india" in text:
         score += 120
@@ -504,18 +514,32 @@ def fetch_cricbuzz_live_and_scorecard(api_key: str) -> tuple[list[dict[str, Any]
     live_payload = _rapidapi_get("/matches/v1/live", api_key)
     live_matches = _flatten_cricbuzz_matches(live_payload)
     today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    # Some provider responses expose a just-finished match in the live feed briefly
+    # before moving it to recent. Inspect both feeds, but keep the strict completed-today
+    # gate so an in-progress or older match can never become a result story.
+    all_matches: list[dict[str, Any]] = []
+    seen_match_ids: set[str] = set()
+    for match in recent_matches + live_matches:
+        info = match.get("matchInfo") or {}
+        match_id = str(info.get("matchId") or "")
+        dedupe_key = match_id or json.dumps(info, sort_keys=True, default=str)
+        if dedupe_key not in seen_match_ids:
+            seen_match_ids.add(dedupe_key)
+            all_matches.append(match)
     candidates = [
-        match for match in recent_matches
+        match for match in all_matches
         if _is_completed_cricbuzz_match(match) and _cricbuzz_match_date(match) == today
     ]
     candidates.sort(key=_match_priority, reverse=True)
     logger.info(
-        "Cricbuzz completed-today filter: %d/%d recent matches qualify for %s (India time).",
-        len(candidates), len(recent_matches), today.isoformat(),
+        "Cricbuzz completed-today filter: %d/%d combined recent+live matches qualify for %s (India time); recent=%d, live=%d.",
+        len(candidates), len(all_matches), today.isoformat(), len(recent_matches), len(live_matches),
     )
     if not candidates:
-        logger.info("No completed famous match found in Cricbuzz recent list for today; no scoreboard archived.")
-        return recent_matches + live_matches, None
+        logger.warning(
+            "No completed-today match is available in either Cricbuzz feed; refusing to invent a scorecard or publish an unverified match story."
+        )
+        return all_matches, None
     chosen = candidates[0]
     priority = _match_priority(chosen)
     if priority < 35:

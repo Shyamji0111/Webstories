@@ -202,7 +202,7 @@ export default function App() {
                   <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between">
                     <div>
                       <div className="flex items-center gap-2 text-xs text-stone-500 mb-3">
-                        <span className="font-semibold text-red-700">{lang === 'hi' ? CATEGORY_LABELS_HI[leadPost.category] : 'Bharat Plus'}</span>
+                        <span className="font-semibold text-red-700">{lang === 'hi' ? CATEGORY_LABELS_HI[leadPost.category] : CATEGORY_LABELS_EN[leadPost.category]}</span>
                         <span aria-hidden="true">&middot;</span>
                         <span>{leadPost.readTime}</span>
                         <span aria-hidden="true">&middot;</span>
@@ -268,7 +268,7 @@ export default function App() {
                       </button>
                       <div className="p-5 flex flex-col flex-1">
                         <div className="flex items-center gap-2 text-xs text-stone-500 mb-2">
-                          <span className="font-semibold text-red-700">{lang === 'hi' ? CATEGORY_LABELS_HI[post.category] : 'Bharat Plus'}</span>
+                          <span className="font-semibold text-red-700">{lang === 'hi' ? CATEGORY_LABELS_HI[post.category] : CATEGORY_LABELS_EN[post.category]}</span>
                           <span aria-hidden="true">&middot;</span>
                           <span>{post.readTime}</span>
                           <span aria-hidden="true">&middot;</span>

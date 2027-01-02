@@ -246,9 +246,37 @@ def fetch_rss_items(category: str, url: str, limit: int = 10) -> list[dict[str, 
     return items
 
 
-def fetch_google_news_fresh_items(max_age_minutes: int = 10, limit: int = 20) -> list[dict[str, str]]:
-    """Fetch India cricket headlines from Google News and locally enforce a strict age window."""
-    query = quote_plus('cricket')
+NEWS_CATEGORIES = ("Cricket", "India", "World", "Politics", "Business", "Technology", "Entertainment", "Sports", "Science", "Education", "Other")
+
+def classify_news_category(title: str, summary: str = "") -> str:
+    text = f"{title} {summary}".casefold()
+    rules = (
+        ("Cricket", ("cricket", "ipl", "t20", "odi", "test match", "bcci", "wicket", "batter", "bowler")),
+        ("Politics", ("election", "parliament", "minister", "government", "lok sabha", "rajya sabha", "political", "politics", "chief minister", "prime minister")),
+        ("Business", ("stock market", "shares", "sensex", "nifty", "business", "company", "profit", "ipo", "economy", "trade")),
+        ("Technology", ("technology", "tech", "artificial intelligence", "ai ", " smartphone", "software", "cyber", "google", "apple", "microsoft")),
+        ("Entertainment", ("film", "movie", "actor", "actress", "bollywood", "cinema", "ott", "singer", "music")),
+        ("Science", ("science", "space", "isro", " nasa", "research", "scientist", "climate")),
+        ("Education", ("education", "school", "university", "exam", "neet", "jee", "board result")),
+        ("Sports", ("football", "hockey", "tennis", "badminton", "olympic", "fifa", "basketball")),
+        ("World", ("united states", "ukraine", "russia", "china", "middle east", "international", "global", "world")),
+    )
+    for category, terms in rules:
+        if any(term in text for term in terms):
+            return category
+    if any(term in text for term in ("india", "indian", "delhi", "mumbai", "uttar pradesh", "lucknow")):
+        return "India"
+    return "Other"
+
+
+def fetch_google_news_fresh_items(
+    max_age_minutes: int = 15,
+    limit: int = 30,
+    query_text: str = "cricket",
+    default_category: str = "Cricket",
+) -> list[dict[str, str]]:
+    """Fetch Google News India headlines and locally enforce the strict publication-age window."""
+    query = quote_plus(query_text)
     headers = {"User-Agent": USER_AGENT, "Accept": "application/rss+xml, application/xml, text/xml"}
     now = datetime.now(timezone.utc)
     found: list[dict[str, str]] = []
@@ -276,8 +304,9 @@ def fetch_google_news_fresh_items(max_age_minutes: int = 10, limit: int = 20) ->
                 if key in seen:
                     continue
                 seen.add(key)
+                category = "Cricket" if default_category == "Cricket" else classify_news_category(title, summary)
                 found.append({
-                    "category": "Cricket",
+                    "category": category,
                     "title": title,
                     "source_hash": compute_source_hash(title),
                     "link": link,
@@ -286,9 +315,9 @@ def fetch_google_news_fresh_items(max_age_minutes: int = 10, limit: int = 20) ->
                     "source_language": lang,
                 })
         except Exception as exc:
-            logger.warning("Fresh Google News (%s) fetch failed: %s", lang, exc)
+            logger.warning("Fresh Google News (%s, query=%s) fetch failed: %s", lang, query_text, exc)
     found.sort(key=lambda item: item.get("published_at", ""), reverse=True)
-    logger.info("Google News: %d cricket items published within %d minutes", len(found), max_age_minutes)
+    logger.info("Google News: %d %s items published within %d minutes", len(found), default_category, max_age_minutes)
     return found[:limit]
 
 
@@ -1556,22 +1585,32 @@ def generate_workers_ai_image(
     action = str(subject.get("action") or "").strip()
 
     subject_prompt = ""
-    if player_name:
+    if category == "Cricket" and player_name:
         subject_prompt = (
             f" Main subject: {player_name}; team: {team or 'not specified'}; "
             f"role: {role or 'cricketer'}; action: {action or 'dynamic cricket action'}. "
             "Create a respectful, plausible editorial likeness, not an exact identity claim. "
         )
+    if category == "Cricket":
+        visual_style = (
+            "Create a premium, photorealistic cricket-editorial photograph. "
+            "Use cricket equipment or a stadium only when relevant to this exact story. "
+        )
+    else:
+        visual_style = (
+            f"Create a premium, photorealistic editorial news photograph for the {category} category. "
+            "Depict only the people, location, subject and context relevant to the supplied news headline. "
+            "Do not include cricket players, cricket bats, cricket balls or cricket stadiums. "
+        )
     prompt = (
-        "Create a premium, photorealistic sports-editorial cricket photograph. "
-        "One clear main subject, decisive action, anatomically correct adult athlete, "
-        "natural hands and fingers, realistic cricket bat and ball, believable stadium lighting, "
-        "sharp face and subject, clean uncluttered background, strong foreground-background separation. "
-        "Professional sports photojournalism composition, high detail, natural skin texture, "
-        "correct perspective. No text, no letters, no numbers, no logos, no watermark, "
-        "no collage, no split panels, no duplicate people, no extra limbs. "
+        visual_style
+        + "One clear main subject, natural anatomy, believable lighting, sharp subject, "
+        "clean uncluttered background, strong foreground-background separation. "
+        "Professional photojournalism composition, high detail, natural textures, correct perspective. "
+        "No text, no letters, no numbers, no logos, no watermark, no collage, no split panels, "
+        "no duplicate people, no extra limbs. "
         + subject_prompt
-        + (image_prompt or f"Cricket editorial scene about {title}, {category}.")
+        + (image_prompt or f"{category} editorial scene about {title}.")
     ).strip()
 
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CF_AI_MODEL}"
@@ -1697,10 +1736,24 @@ def main() -> int:
             len(trend_matched_news), len(fresh_news), len(trends_india),
         )
         targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, trend_matched_news)
+        if targets:
+            logger.info("Cricket-first rule selected %d eligible cricket story.", len(targets))
+        else:
+            logger.info("No eligible fresh trending cricket story. Activating all-category fallback.")
+            general_news = fetch_google_news_fresh_items(
+                max_age_minutes=15, limit=40, query_text="India news", default_category="All"
+            )
+            general_trending = prioritize_by_trends(general_news, trends_india)
+            # The fallback still requires a fresh Google Trends match and D1 deduplication.
+            targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, general_trending)
+            logger.info(
+                "All-category fallback: %d fresh candidates, %d trend-matched, %d selected.",
+                len(general_news), len(general_trending), len(targets),
+            )
         if not targets:
-            logger.info("Google News publish decision: no eligible new story. Review the fresh, trend-match and D1 duplicate counts above.")
+            logger.info("No eligible fresh trend-matched story in Cricket or other categories; nothing published.")
             return 0
-        logger.info("Google News mode selected %d candidate(s).", len(targets))
+        logger.info("Google News mode selected %d candidate(s), category=%s.", len(targets), targets[0]["category"])
     else:
         # Manual path: fetch CricAPI + Cricbuzz now; do not depend on a Google News headline.
         cricapi_matches = fetch_cricapi_matches(os.environ.get("CRICKET_API_KEY", "").strip())

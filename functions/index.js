@@ -10,7 +10,7 @@
 const CACHE_CONTROL = "public, max-age=300, s-maxage=900";
 const SITE_ORIGIN = "https://webstorie.site";
 const SITE_NAME = "Bharat Plus Webstorie";
-const ALLOWED_CATEGORIES = ["All", "Cricket"];
+const ALLOWED_CATEGORIES = ["All", "Cricket", "India", "World", "Politics", "Business", "Technology", "Entertainment", "Sports", "Science", "Education", "Other"];
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -122,7 +122,7 @@ export async function onRequestGet(context) {
   const stmt =
     category === "All"
       ? env.DB.prepare(
-          "SELECT id, slug, category, title_hi, title_en, slides_hi_json, slides_en_json, images_json, created_at FROM posts WHERE category = 'Cricket' ORDER BY created_at DESC LIMIT 24"
+          "SELECT id, slug, category, title_hi, title_en, slides_hi_json, slides_en_json, images_json, created_at FROM posts ORDER BY created_at DESC LIMIT 24"
         )
       : env.DB.prepare(
           "SELECT id, slug, category, title_hi, title_en, slides_hi_json, slides_en_json, images_json, created_at FROM posts WHERE category = ? ORDER BY created_at DESC LIMIT 24"
@@ -139,7 +139,7 @@ export async function onRequestGet(context) {
     const active = cat === category ? ' class="tab active" aria-current="page"' : ' class="tab"';
     const label =
       lang === "hi"
-        ? { All: "सभी", Cricket: "क्रिकेट" }[cat]
+        ? { All: "सभी", Cricket: "क्रिकेट", India: "भारत", World: "दुनिया", Politics: "राजनीति", Business: "बिज़नेस", Technology: "टेक्नोलॉजी", Entertainment: "मनोरंजन", Sports: "खेल", Science: "विज्ञान", Education: "शिक्षा", Other: "अन्य" }[cat]
         : cat;
     return `<a${active} href="${escapeHtml(buildHomeUrl(cat, lang))}">${escapeHtml(label)}</a>`;
   }).join("\n        ");
@@ -217,7 +217,7 @@ export async function onRequestGet(context) {
     gtag('config', 'G-7NM2GQXXR5');
   </script>
   
-  <title>${escapeHtml(SITE_NAME)} — ${lang === "hi" ? "क्रिकेट की ताज़ा ख़बरें" : "Latest Cricket News"}</title>
+  <title>${escapeHtml(SITE_NAME)} — ${lang === "hi" ? "ताज़ा ख़बरें" : "Latest News"}</title>
   <meta name="description" content="${
     lang === "hi"
       ? "क्रिकेट की ताज़ा हिंदी व अंग्रेज़ी ख़बरें और 8-स्लाइड Google Web Stories।"
@@ -232,7 +232,7 @@ export async function onRequestGet(context) {
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />
   <meta property="og:title" content="${escapeHtml(SITE_NAME)}" />
-  <meta property="og:description" content="Latest Cricket news in Hindi and English with 8-slide Google Web Stories." />
+  <meta property="og:description" content="Latest news in Hindi and English with 8-slide Google Web Stories." />
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
   <style>
     :root { --bg: #fafaf9; --surface: #ffffff; --ink: #1c1917; --muted: #57534e; --line: #e7e5e4; --accent: #b91c1c; }
@@ -322,8 +322,8 @@ export async function onRequestGet(context) {
       }</h1>
       <p>${
         lang === "hi"
-          ? "क्रिकेट अपडेट्स — हिंदी व अंग्रेज़ी में एक क्लिक में बदलें।"
-          : "Cricket updates — switch between Hindi and English anytime."
+          ? "भारत और दुनिया की ताज़ा खबरें — हिंदी व अंग्रेज़ी में।"
+          : "News across categories — switch between Hindi and English anytime."
       }</p>
     </div>
 

@@ -1221,7 +1221,7 @@ GOOGLE DISCOVER & GOOGLE NEWS EDITORIAL CHECKLIST — MUST FOLLOW:
 - These editorial checks do not guarantee Google Discover or Google News inclusion; accuracy and reader value take priority over search visibility.
 
 EDITORIAL QUALITY RULES — MUST FOLLOW:
-- This article is ONLY about the one event/person/team named in the Source Headline.
+- This article is ONLY about the one event/person/team named in the Source Headline and belongs to the supplied category; do not reclassify it as Cricket.
 - Use the Source Summary only for facts that clearly describe that same event/person/team.
 - Do not add a second news story, unrelated match, unrelated player, unrelated award, unrelated team, or trending topic.
 - Do not introduce another person's name merely because it appears in search suggestions or general cricket news.
@@ -1235,12 +1235,12 @@ EDITORIAL QUALITY RULES — MUST FOLLOW:
 - Use the shortest length that fully explains the verified facts; never pad the article.
 SEO & GOOGLE DISCOVER RULES — MUST FOLLOW:
 - Use the real subject-matched search phrases supplied from Google/YouTube autocomplete as natural wording only; do not claim search volume or ranking data that the system did not measure.
-- Choose one clear primary cricket keyword and a few genuinely relevant secondary phrases. Use the primary phrase naturally in the headline and opening paragraph where it fits.
+- Choose one clear primary keyword relevant to the supplied category and a few genuinely relevant secondary phrases. Use the primary phrase naturally only where it fits.
 - Write a concise, accurate search snippet/intro sentence that explains the confirmed development; never add clickbait, keyword stuffing, repetitive variants, or unrelated trending terms.
 - Use descriptive headings that answer readers' likely questions only when the supplied facts support the answer.
 - Match headline, article, story slides, and image concept to the same news event. Never label an old story as breaking or update its publication date without substantial new information.
 - Discover eligibility is not guaranteed. Prioritize helpful original context, precise attribution, and accurate dates over SEO tricks.
-Strict factual rule: Use only the source headline and summary plus the verified CricAPI/Cricbuzz match data supplied in Live Match Context. Never invent match scores, prices, statistics, quotes, or match outcomes."""
+Strict factual rule: Use only the source headline, summary, and any supplied source-grounded context. For Cricket, use verified CricAPI/Cricbuzz data only when supplied. Never invent scores, prices, statistics, quotes, dates, or outcomes."""
 
 
 def normalize_slides(raw_slides: Any, fallback_title: str, lang: str) -> list[dict[str, str]]:
@@ -1468,7 +1468,7 @@ def generate_content_with_gemini(
         validate_article_language(content_en, "en")
 
     raw_subject = parsed.get("image_subject") if isinstance(parsed.get("image_subject"), dict) else {}
-    player_name = strip_html(str(raw_subject.get("player_name") or "")).strip()[:80]
+    player_name = strip_html(str(raw_subject.get("player_name") or "")).strip()[:80] if item["category"] == "Cricket" else ""
     jersey_raw = raw_subject.get("jersey_number")
     jersey_number = str(jersey_raw).strip() if jersey_raw is not None else ""
     if not re.fullmatch(r"[0-9]{1,2}", jersey_number):

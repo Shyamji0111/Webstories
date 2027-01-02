@@ -220,7 +220,7 @@ export async function onRequestGet(context) {
   <title>${escapeHtml(SITE_NAME)} — ${lang === "hi" ? "ताज़ा ख़बरें" : "Latest News"}</title>
   <meta name="description" content="${
     lang === "hi"
-      ? "क्रिकेट की ताज़ा हिंदी व अंग्रेज़ी ख़बरें और 8-स्लाइड Google Web Stories।"
+      ? "भारत और दुनिया की ताज़ा हिंदी व अंग्रेज़ी ख़बरें और 8-स्लाइड वेब स्टोरीज़।"
       : "Hindi and English cricket coverage with 8-slide Google Web Stories."
   }" />
   <meta name="robots" content="index, follow, max-image-preview:large" />

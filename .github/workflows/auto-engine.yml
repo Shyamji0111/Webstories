@@ -2,7 +2,7 @@ name: Automated News & Web Stories Engine
 
 on:
   schedule:
-    - cron: '0 * * * *'
+    - cron: '30 * * * *'
   workflow_dispatch:
     inputs:
       run_mode:

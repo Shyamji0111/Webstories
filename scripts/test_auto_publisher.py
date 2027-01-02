@@ -76,6 +76,10 @@ class EditorialGuardTests(unittest.TestCase):
         selected = prioritize_by_trends(items, ["Virat Kohli"])
         self.assertEqual([item["title"] for item in selected], ["Kohli returns to training ahead of the series"])
 
+    def test_google_news_does_not_match_common_single_word(self):
+        items = [{"title": "Australia prepare for cricket series", "summary": "Squad update"}]
+        self.assertEqual(prioritize_by_trends(items, ["Australia cricket"])[0]["title"], "Australia prepare for cricket series")
+
     def test_google_news_matches_two_meaningful_trend_tokens(self):
         items = [{"title": "Australia announce squad for Border-Gavaskar series", "summary": "Team selection"}]
         selected = prioritize_by_trends(items, ["Australia squad announcement"])

@@ -122,7 +122,7 @@ export function WebStoryModal({ post, lang, onClose, onReadArticle }: WebStoryMo
 
           <div className="absolute top-6 left-4 right-4 z-20 flex items-center justify-between text-white">
             <span className="text-xs font-semibold tracking-tight">
-              Bharat Plus Webstorie &middot; {post.category}
+              Bharat Plus Webstorie &middot; {post.category === 'Cricket' ? 'Bharat Plus' : post.category}
             </span>
             <button
               type="button"

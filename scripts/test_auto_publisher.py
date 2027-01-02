@@ -9,6 +9,7 @@ from auto_publisher import (
     validate_article_language,
     classify_cricapi_match,
     classify_news_category,
+    build_gemini_prompt,
     summarize_cricapi_matches,
     prioritize_by_trends,
     is_expired_match_archive,
@@ -29,6 +30,27 @@ class EditorialGuardTests(unittest.TestCase):
 
     def test_all_category_fallback_classifier_has_safe_other_default(self):
         self.assertEqual(classify_news_category("Unclassified local headline"), "Bharat Plus")
+
+
+    def test_gemini_prompt_requires_four_event_specific_image_scenes(self):
+        prompt = build_gemini_prompt(
+            {"category": "Bharat Plus", "title": "ISRO launches a new Earth observation satellite",
+             "summary": "The satellite was launched from the spaceport."},
+            "", "HINDI"
+        )
+        self.assertIn('"image_prompts": Array of EXACTLY 4', prompt)
+        self.assertIn("directly visualizes THIS source headline and summary", prompt)
+        self.assertIn("three vertical story images", prompt)
+        self.assertIn("Do not include cricket players", prompt)
+
+    def test_gemini_prompt_requires_distinct_story_scenes(self):
+        prompt = build_gemini_prompt(
+            {"category": "Cricket", "title": "India batter scores a century in the final",
+             "summary": "The batter scored a century in the final."},
+            "", "HINDI"
+        )
+        self.assertIn("each a different visual moment/aspect of the SAME event", prompt)
+        self.assertIn("Never guess a jersey number", prompt)
 
     def test_rapidapi_403_is_a_hard_error_not_a_silent_empty_result(self):
         response = Mock()

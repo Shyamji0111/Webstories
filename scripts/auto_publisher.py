@@ -1822,22 +1822,13 @@ def main() -> int:
         )
         targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, trend_matched_news, max_candidates=5)
         if targets:
-            logger.info("Cricket-first rule selected %d eligible cricket story.", len(targets))
+            logger.info("Cricket-only Google News rule selected %d eligible, trend-matched cricket story candidate(s).", len(targets))
         else:
-            logger.info("No eligible fresh trending cricket story. Activating all-category fallback.")
-            general_news = fetch_google_news_fresh_items(
-                max_age_minutes=15, limit=40, query_text="news", default_category="All"
-            )
-            general_trending = prioritize_by_trends(general_news, trends_india)
-            # Trends rank fallback items when possible; no trend overlap must not block fresh news.
-            fallback_candidates = general_trending or general_news
-            targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, fallback_candidates, max_candidates=5)
+            # This is a cricket-only publication pipeline. Never broaden to general news:
+            # doing so previously selected football stories for a cricket website.
             logger.info(
-                "Bharat Plus fallback: %d fresh, %d trend-ranked, %d considered, %d selected.",
-                len(general_news), len(general_trending), len(fallback_candidates), len(targets),
+                "No fresh Cricket candidate matched India Trends; skipping this cycle without a non-cricket fallback."
             )
-        if not targets:
-            logger.info("No eligible fresh trend-matched story in Cricket or other categories; nothing published.")
             return 0
         logger.info("Google News mode queued %d candidate(s); will publish at most one, first category=%s.", len(targets), targets[0]["category"])
     else:

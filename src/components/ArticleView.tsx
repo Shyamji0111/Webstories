@@ -46,7 +46,7 @@ export function ArticleView({
 
       <article>
         <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 mb-3">
-          <span className="font-semibold text-red-700">{post.category}</span>
+          <span className="font-semibold text-red-700">{post.category === 'Cricket' ? 'Bharat Plus' : post.category}</span>
           <span aria-hidden="true">&middot;</span>
           <span>{post.readTime}</span>
           <span aria-hidden="true">&middot;</span>
@@ -196,7 +196,7 @@ export function ArticleView({
                 </button>
                 <div className="p-4 flex flex-col flex-1">
                   <p className="text-xs text-stone-500 mb-1.5">
-                    <span className="font-semibold text-red-700">{item.category}</span>
+                    <span className="font-semibold text-red-700">{item.category === 'Cricket' ? 'Bharat Plus' : item.category}</span>
                     <span aria-hidden="true"> &middot; </span>
                     <span>{formatIndianDate(item.createdAt)}</span>
                   </p>

@@ -1741,7 +1741,7 @@ def main() -> int:
         else:
             logger.info("No eligible fresh trending cricket story. Activating all-category fallback.")
             general_news = fetch_google_news_fresh_items(
-                max_age_minutes=15, limit=40, query_text="India news", default_category="All"
+                max_age_minutes=15, limit=40, query_text="news", default_category="All"
             )
             general_trending = prioritize_by_trends(general_news, trends_india)
             # The fallback still requires a fresh Google Trends match and D1 deduplication.

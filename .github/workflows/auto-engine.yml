@@ -8,7 +8,7 @@ on:
       run_mode:
         description: 'Choose Google News or Cricbuzz match publishing'
         required: true
-        default: 'GOOGLE_NEWS'
+        default: 'CRICBUZZ'
         type: choice
         options:
           - GOOGLE_NEWS

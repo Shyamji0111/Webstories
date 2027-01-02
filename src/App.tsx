@@ -17,16 +17,16 @@ type ActiveRoute =
   | { view: 'article'; postId: number }
   | { view: 'legal'; page: LegalPageKey };
 
-const CATEGORIES: NewsCategory[] = ['All', 'Cricket', 'India', 'World', 'Politics', 'Business', 'Technology', 'Entertainment', 'Sports', 'Science', 'Education', 'Other'];
+const CATEGORIES: NewsCategory[] = ['All', 'Cricket', 'Bharat Plus'];
 
 const CATEGORY_LABELS_HI: Record<NewsCategory, string> = {
   All: 'सभी',
-  Cricket: 'क्रिकेट', India: 'भारत', World: 'दुनिया', Politics: 'राजनीति', Business: 'बिज़नेस', Technology: 'टेक्नोलॉजी', Entertainment: 'मनोरंजन', Sports: 'खेल', Science: 'विज्ञान', Education: 'शिक्षा', Other: 'अन्य',
+  Cricket: 'क्रिकेट', 'Bharat Plus': 'भारत प्लस',
 };
 
 const CATEGORY_LABELS_EN: Record<NewsCategory, string> = {
   All: 'All',
-  Cricket: 'Cricket', India: 'India', World: 'World', Politics: 'Politics', Business: 'Business', Technology: 'Technology', Entertainment: 'Entertainment', Sports: 'Sports', Science: 'Science', Education: 'Education', Other: 'Other',
+  Cricket: 'Cricket', 'Bharat Plus': 'Bharat Plus',
 };
 
 export default function App() {

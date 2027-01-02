@@ -1130,23 +1130,32 @@ def pick_targets_for_run(
     database_id: str,
     api_token: str,
     cricket_items: list[dict[str, str]],
+    max_candidates: int = 5,
 ) -> list[dict[str, str]]:
-    """Select at most one unseen cricket post and report duplicate filtering."""
+    """Return a short deduplicated candidate queue; publisher still posts at most one."""
     if not cricket_items:
         logger.info("Google News D1 duplicate check: 0 candidates, 0 duplicates, 0 new candidates.")
         return []
     duplicate_count = 0
-    first_new: dict[str, str] | None = None
+    new_items: list[dict[str, str]] = []
+    seen_hashes: set[str] = set()
     for item in cricket_items:
-        if post_exists_by_hash(account_id, database_id, api_token, item["source_hash"]):
+        source_hash = item.get("source_hash") or compute_source_hash(item.get("title", ""))
+        if source_hash in seen_hashes:
             duplicate_count += 1
-        elif first_new is None:
-            first_new = item
+            continue
+        seen_hashes.add(source_hash)
+        if post_exists_by_hash(account_id, database_id, api_token, source_hash):
+            duplicate_count += 1
+            continue
+        new_items.append(item)
+        if len(new_items) >= max(1, max_candidates):
+            break
     logger.info(
-        "Google News D1 duplicate check: %d trend-matched candidates, %d duplicates, %d new candidates; selecting at most one.",
-        len(cricket_items), duplicate_count, len(cricket_items) - duplicate_count,
+        "Google News D1 duplicate check: %d candidates, %d duplicates, %d new candidates queued (max %d).",
+        len(cricket_items), duplicate_count, len(new_items), max_candidates,
     )
-    return [first_new] if first_new is not None else []
+    return new_items
 
 
 
@@ -1230,16 +1239,16 @@ POST_LANGUAGE Mode: {mode}
 
 Return ONLY a single valid JSON object with these EXACT keys:
 - "slug": Short SEO-friendly English lowercase slug with hyphens (ASCII letters/numbers only, max 65 chars).
-- "image_prompts": Array of EXACTLY 4 detailed, distinct English image-generation prompts, in this order: one landscape cover, then three vertical story images. Each prompt must describe a concrete scene that directly visualizes THIS source headline and summary, not a generic category illustration. Include the main subject, specific action or moment, setting, relevant objects, composition, camera angle, lighting, and mood. Keep each prompt around 45-90 words. Use only facts and visual details supported by the source. When the source does not identify a precise location, person, object, or event detail, use a neutral plausible editorial reconstruction and do not imply it is an actual documentary photograph of a real event. No text, typography, logos, jersey numbers, watermarks, split panels, collages, or repeated scene. Cover prompt: landscape 16:9 with a strong focal subject and clear negative space. Story prompts: vertical 9:16, each a different visual moment/aspect of the SAME event, with subject positioned safely inside the frame.
+- "image_prompts": Array of EXACTLY 4 ultra-detailed, distinct English image-generation prompts, in this order: one landscape cover, then three vertical story images. Every prompt must be purpose-written for THIS exact headline and summary, never a generic category image. Specify the primary subject and its appearance, a clear action/frozen moment, relevant environment and objects, foreground/midground/background, framing and subject placement, camera angle/lens feel, depth of field, lighting direction and quality, color palette, atmosphere, and editorial visual storytelling. Aim for 65-100 words per prompt. Use only facts supported by the source; unknown specifics must remain neutral and must not falsely depict a real person/event. No text, typography, logos, jersey numbers, watermarks, split panels, collages, repeated scene, distorted anatomy, extra limbs, or unrelated props. When the source does not identify a precise location, person, object, or event detail, use a neutral plausible editorial reconstruction and do not imply it is an actual documentary photograph of a real event. No text, typography, logos, jersey numbers, watermarks, split panels, collages, or repeated scene. Cover prompt: landscape 16:9 with a strong focal subject and clear negative space. Story prompts: vertical 9:16, each a different visual moment/aspect of the SAME event, with subject positioned safely inside the frame.
 - "image_keywords": Array of EXACTLY 3 short English subject keywords for accessibility/metadata only; these are NOT image prompts.
 - "image_subject": One JSON object with keys "player_name", "jersey_number", "team", "role", and "action". Use the main player only when clearly identified by the source. "jersey_number" must be a verified number explicitly supported by the supplied source; otherwise null. Never guess a jersey number. Use null for unknown player/team/number, and concise strings for role/action.
 - "title_hi": Accurate, natural Hindi headline (ideally under 70 characters; never over 90) or null.
-- "content_hi": Reader-first Hindi HTML article, approximately 180-350 words when supported by the source, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
+- "content_hi": Reader-first Hindi HTML article, target 180-300 useful words (never below 120 words), using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
   Include clear descriptive headings and key points. Add a table only when the source provides enough verified facts; otherwise omit it. Include 2-3 FAQs only when each answer is supported by the source.
   Do NOT include <html>, <head>, <body>, <h1>, <script>, <style>, or inline attributes.
 - "slides_hi": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}}. Keep each slide's combined heading+caption <= 200 characters (ideally 180 or fewer), around 25-30 words maximum, in natural Hindi.
 - "title_en": Accurate, natural Indian English headline (ideally under 70 characters; never over 90) or null.
-- "content_en": Reader-first Indian English HTML article, approximately 180-350 words when supported by the source. Use clear headings and key points; add a table only when facts support it and 2-3 FAQs only when answers are source-grounded, or null.
+- "content_en": Reader-first Indian English HTML article, target 180-300 useful words (never below 120 words), Use clear headings and key points; add a table only when facts support it and 2-3 FAQs only when answers are source-grounded, or null.
 - "slides_en": Array of EXACTLY 8 objects {{"heading": "...", "caption": "..."}}. Keep each slide's combined heading+caption <= 200 characters (ideally 180 or fewer), around 25-30 words maximum, in natural English (or [] if mode is HINDI).
 
 GOOGLE DISCOVER & GOOGLE NEWS EDITORIAL CHECKLIST — MUST FOLLOW:
@@ -1418,6 +1427,7 @@ def generate_content_with_gemini(
     preferred_model: str | None = None,
     news_grounding: dict[str, list[str]] | None = None,
     high_volume_keywords: list[str] | None = None,
+    quality_feedback: str = "",
 ) -> dict[str, Any]:
     prompt = build_gemini_prompt(
         item,
@@ -1426,6 +1436,15 @@ def generate_content_with_gemini(
         news_grounding=news_grounding,
         high_volume_keywords=high_volume_keywords,
     )
+    if quality_feedback:
+        prompt += (
+            "\n\nMANDATORY EDITORIAL REPAIR PASS:\n"
+            "Your previous draft failed automated checks for these exact reasons:\n"
+            + quality_feedback[:1800]
+            + "\nRegenerate the COMPLETE JSON from scratch. Fix every listed issue, preserve all verified facts, "
+              "and re-check both language versions, exactly 8 slides per requested language, and exactly 4 detailed image prompts. "
+              "Do not mention the repair or validation in the published article.\n"
+        )
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -1471,8 +1490,11 @@ def generate_content_with_gemini(
     image_prompts: list[str] = []
     for image_index, raw_prompt in enumerate(raw_image_prompts):
         prompt_text = re.sub(r"\s+", " ", strip_html(str(raw_prompt or ""))).strip()
-        if len(prompt_text.split()) < 35 or len(prompt_text) > 1200:
+        if len(prompt_text.split()) < 45 or len(prompt_text) > 1400:
             raise RuntimeError(f"Gemini image prompt {image_index + 1} is too short or too long.")
+        required_visual_terms = ("camera", "lighting", "composition")
+        if not all(term in prompt_text.casefold() for term in required_visual_terms):
+            raise RuntimeError(f"Gemini image prompt {image_index + 1} lacks camera, lighting, or composition direction.")
         if re.search(r"\b(?:generic news|random|unrelated|stock photo)\b", prompt_text, re.I):
             raise RuntimeError(f"Gemini image prompt {image_index + 1} contains a generic image instruction.")
         image_prompts.append(prompt_text)
@@ -1774,7 +1796,7 @@ def main() -> int:
             "Google News trend matching: %d/%d candidates matched %d India trend keywords.",
             len(trend_matched_news), len(fresh_news), len(trends_india),
         )
-        targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, trend_matched_news)
+        targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, trend_matched_news, max_candidates=5)
         if targets:
             logger.info("Cricket-first rule selected %d eligible cricket story.", len(targets))
         else:
@@ -1785,7 +1807,7 @@ def main() -> int:
             general_trending = prioritize_by_trends(general_news, trends_india)
             # Trends rank fallback items when possible; no trend overlap must not block fresh news.
             fallback_candidates = general_trending or general_news
-            targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, fallback_candidates)
+            targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, fallback_candidates, max_candidates=5)
             logger.info(
                 "Bharat Plus fallback: %d fresh, %d trend-ranked, %d considered, %d selected.",
                 len(general_news), len(general_trending), len(fallback_candidates), len(targets),
@@ -1793,7 +1815,7 @@ def main() -> int:
         if not targets:
             logger.info("No eligible fresh trend-matched story in Cricket or other categories; nothing published.")
             return 0
-        logger.info("Google News mode selected %d candidate(s), category=%s.", len(targets), targets[0]["category"])
+        logger.info("Google News mode queued %d candidate(s); will publish at most one, first category=%s.", len(targets), targets[0]["category"])
     else:
         # Manual path: Cricbuzz recent is authoritative for completed-today scoreboards.
         # CricAPI is supplementary context only; it must not block today's completed match lookup.
@@ -1850,7 +1872,11 @@ def main() -> int:
         )
 
     published_count = 0
+    attempted_count = 0
     for idx, item in enumerate(targets):
+        if publish_mode == "GOOGLE_NEWS" and published_count >= 1:
+            break
+        attempted_count += 1
         if idx > 0:
             logger.info("Waiting %d seconds before next API call (free-tier RPM guard)...", API_CALL_DELAY_SECONDS)
             time.sleep(API_CALL_DELAY_SECONDS)
@@ -1874,15 +1900,20 @@ def main() -> int:
                         preferred_model=gemini_model,
                         news_grounding=kw_bundle["news_grounding"],
                         high_volume_keywords=keywords_list,
+                        quality_feedback=generation_error if generation_attempt > 1 else "",
                     )
+                    logger.info("Editorial self-check passed on generation attempt %d/2.", generation_attempt)
                     break
                 except RuntimeError as exc:
                     generation_error = str(exc)
-                    logger.warning("Gemini generation attempt %d/2 failed: %s", generation_attempt, generation_error)
+                    logger.warning(
+                        "Editorial self-check found a problem on attempt %d/2; requesting a full repair: %s",
+                        generation_attempt, generation_error[:500],
+                    )
                     if generation_attempt < 2:
                         time.sleep(3)
             if generated is None:
-                raise RuntimeError(f"Gemini failed to create a valid story after retry: {generation_error}")
+                raise RuntimeError(f"Gemini could not repair the story after self-check: {generation_error}")
             image_title = generated["title_hi"] or generated["title_en"] or item["title"]
             image_prompts = generated["image_prompts"]
             image_assets = [
@@ -1914,11 +1945,19 @@ def main() -> int:
                 images=image_assets, keywords_used=keywords_csv,
             )
             published_count += 1
+            logger.info("Publication complete after editorial validation: %s", item["title"])
         except Exception as exc:
-            logger.error("Failed to publish '%s': %s", item["title"], exc)
+            logger.error("Candidate rejected or publication failed for '%s': %s", item["title"], exc)
+            if publish_mode == "GOOGLE_NEWS" and idx + 1 < len(targets):
+                logger.info("Moving to the next fresh, non-duplicate candidate after the failed self-check/publication.")
+                continue
 
-    logger.info("Run finished. Mode=%s Published %d/%d posts.", publish_mode, published_count, len(targets))
-    return 0 if published_count > 0 else 1
+    logger.info(
+        "Run finished. Mode=%s Published %d post(s); attempted %d/%d queued candidate(s).",
+        publish_mode, published_count, attempted_count, len(targets),
+    )
+    # No valid editorial candidate is a handled outcome, not an infrastructure crash.
+    return 0 if published_count > 0 or publish_mode == "GOOGLE_NEWS" else 1
 
 if __name__ == "__main__":
     sys.exit(main())

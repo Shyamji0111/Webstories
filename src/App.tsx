@@ -17,16 +17,16 @@ type ActiveRoute =
   | { view: 'article'; postId: number }
   | { view: 'legal'; page: LegalPageKey };
 
-const CATEGORIES: NewsCategory[] = ['All', 'Cricket'];
+const CATEGORIES: NewsCategory[] = ['All', 'Cricket', 'India', 'World', 'Politics', 'Business', 'Technology', 'Entertainment', 'Sports', 'Science', 'Education', 'Other'];
 
 const CATEGORY_LABELS_HI: Record<NewsCategory, string> = {
   All: 'सभी',
-  Cricket: 'Bharat Plus',
+  Cricket: 'क्रिकेट', India: 'भारत', World: 'दुनिया', Politics: 'राजनीति', Business: 'बिज़नेस', Technology: 'टेक्नोलॉजी', Entertainment: 'मनोरंजन', Sports: 'खेल', Science: 'विज्ञान', Education: 'शिक्षा', Other: 'अन्य',
 };
 
 const CATEGORY_LABELS_EN: Record<NewsCategory, string> = {
   All: 'All',
-  Cricket: 'Bharat Plus',
+  Cricket: 'Cricket', India: 'India', World: 'World', Politics: 'Politics', Business: 'Business', Technology: 'Technology', Entertainment: 'Entertainment', Sports: 'Sports', Science: 'Science', Education: 'Education', Other: 'Other',
 };
 
 export default function App() {
@@ -168,7 +168,7 @@ export default function App() {
                   <p className="mt-1 text-sm text-stone-600">
                     {lang === 'hi'
                       ? 'क्रिकेट की ताज़ा ख़बरें — हिंदी और अंग्रेज़ी में पढ़ें।'
-                      : 'Latest cricket coverage — switch between Hindi and English anytime.'}
+                      : 'Latest news across categories — switch between Hindi and English anytime.'}
                   </p>
                 </div>
               </div>

@@ -1,6 +1,6 @@
 import type { DemoPost } from '../data/samplePosts';
 
-export type NewsCategory = 'All' | 'Cricket';
+export type NewsCategory = 'All' | 'Cricket' | 'India' | 'World' | 'Politics' | 'Business' | 'Technology' | 'Entertainment' | 'Sports' | 'Science' | 'Education' | 'Other';
 export type SiteLang = 'hi' | 'en';
 
 export function filterPostsByCategory(

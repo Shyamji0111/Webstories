@@ -246,27 +246,13 @@ def fetch_rss_items(category: str, url: str, limit: int = 10) -> list[dict[str, 
     return items
 
 
-NEWS_CATEGORIES = ("Cricket", "India", "World", "Politics", "Business", "Technology", "Entertainment", "Sports", "Science", "Education", "Other")
+NEWS_CATEGORIES = ("Cricket", "Bharat Plus")
 
 def classify_news_category(title: str, summary: str = "") -> str:
+    """Return one of the two public categories."""
     text = f"{title} {summary}".casefold()
-    rules = (
-        ("Cricket", ("cricket", "ipl", "t20", "odi", "test match", "bcci", "wicket", "batter", "bowler")),
-        ("Politics", ("election", "parliament", "minister", "government", "lok sabha", "rajya sabha", "political", "politics", "chief minister", "prime minister")),
-        ("Business", ("stock market", "shares", "sensex", "nifty", "business", "company", "profit", "ipo", "economy", "trade")),
-        ("Technology", ("technology", "tech", "artificial intelligence", "ai ", " smartphone", "software", "cyber", "google", "apple", "microsoft")),
-        ("Entertainment", ("film", "movie", "actor", "actress", "bollywood", "cinema", "ott", "singer", "music")),
-        ("Science", ("science", "space", "isro", " nasa", "research", "scientist", "climate")),
-        ("Education", ("education", "school", "university", "exam", "neet", "jee", "board result")),
-        ("Sports", ("football", "hockey", "tennis", "badminton", "olympic", "fifa", "basketball")),
-        ("World", ("united states", "ukraine", "russia", "china", "middle east", "international", "global", "world")),
-    )
-    for category, terms in rules:
-        if any(term in text for term in terms):
-            return category
-    if any(term in text for term in ("india", "indian", "delhi", "mumbai", "uttar pradesh", "lucknow")):
-        return "India"
-    return "Other"
+    cricket_terms = ("cricket", "ipl", "t20", "odi", "test match", "bcci", "wicket", "batter", "bowler", "innings", "ranji", "wpl")
+    return "Cricket" if any(term in text for term in cricket_terms) else "Bharat Plus"
 
 
 def fetch_google_news_fresh_items(
@@ -1744,11 +1730,12 @@ def main() -> int:
                 max_age_minutes=15, limit=40, query_text="news", default_category="All"
             )
             general_trending = prioritize_by_trends(general_news, trends_india)
-            # The fallback still requires a fresh Google Trends match and D1 deduplication.
-            targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, general_trending)
+            # Trends rank fallback items when possible; no trend overlap must not block fresh news.
+            fallback_candidates = general_trending or general_news
+            targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, fallback_candidates)
             logger.info(
-                "All-category fallback: %d fresh candidates, %d trend-matched, %d selected.",
-                len(general_news), len(general_trending), len(targets),
+                "Bharat Plus fallback: %d fresh, %d trend-ranked, %d considered, %d selected.",
+                len(general_news), len(general_trending), len(fallback_candidates), len(targets),
             )
         if not targets:
             logger.info("No eligible fresh trend-matched story in Cricket or other categories; nothing published.")
@@ -1831,12 +1818,24 @@ def main() -> int:
             keywords_list = filter_relevant_keywords(item["title"], kw_bundle["keywords"])
             keywords_csv = ", ".join(keywords_list)
 
-            generated = generate_content_with_gemini(
-                gemini_api_key, item, live_cricket_context, post_language,
-                preferred_model=gemini_model,
-                news_grounding=kw_bundle["news_grounding"],
-                high_volume_keywords=keywords_list,
-            )
+            generated = None
+            generation_error = ""
+            for generation_attempt in range(1, 3):
+                try:
+                    generated = generate_content_with_gemini(
+                        gemini_api_key, item, live_cricket_context, post_language,
+                        preferred_model=gemini_model,
+                        news_grounding=kw_bundle["news_grounding"],
+                        high_volume_keywords=keywords_list,
+                    )
+                    break
+                except RuntimeError as exc:
+                    generation_error = str(exc)
+                    logger.warning("Gemini generation attempt %d/2 failed: %s", generation_attempt, generation_error)
+                    if generation_attempt < 2:
+                        time.sleep(3)
+            if generated is None:
+                raise RuntimeError(f"Gemini failed to create a valid story after retry: {generation_error}")
             image_title = generated["title_hi"] or generated["title_en"] or item["title"]
             image_assets = [
                 generate_workers_ai_image(

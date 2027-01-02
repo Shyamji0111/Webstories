@@ -37,6 +37,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import quote_plus, urlparse
@@ -448,52 +449,99 @@ def _flatten_cricbuzz_matches(payload: dict[str, Any] | None) -> list[dict[str, 
 
 
 def _match_priority(match: dict[str, Any]) -> int:
+    """Rank high-profile India and major international/tournament fixtures first."""
     info = match.get("matchInfo") or {}
     text = " ".join(str(info.get(k) or "") for k in ("team1", "team2", "seriesName", "matchDesc", "matchFormat")).casefold()
     score = 0
     if "india" in text:
-        score += 100
-    if any(word in text for word in ("world cup", "champions trophy", "ipl", "world test championship", "ashes", "asia cup")):
-        score += 50
+        score += 120
+    if any(word in text for word in ("world cup", "champions trophy", "ipl", "world test championship", "ashes", "asia cup", "women's premier league", "wpl")):
+        score += 80
+    if any(word in text for word in ("australia", "england", "pakistan", "new zealand", "south africa", "sri lanka", "bangladesh", "west indies")):
+        score += 35
     if any(word in text for word in ("international", "test", "odi", "t20")):
         score += 10
     return score
 
 
+def _cricbuzz_match_date(match: dict[str, Any]) -> datetime.date | None:
+    """Read Cricbuzz startDate (usually epoch milliseconds) as an India-local date."""
+    info = match.get("matchInfo") or {}
+    raw = info.get("startDate") or info.get("start_date") or info.get("date")
+    if raw is None:
+        return None
+    try:
+        if isinstance(raw, (int, float)) or str(raw).strip().isdigit():
+            stamp = float(raw)
+            if stamp > 10_000_000_000:
+                stamp /= 1000.0
+            return datetime.fromtimestamp(stamp, tz=timezone.utc).astimezone(ZoneInfo("Asia/Kolkata")).date()
+        parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(ZoneInfo("Asia/Kolkata")).date()
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
+
+
+def _is_completed_cricbuzz_match(match: dict[str, Any]) -> bool:
+    info = match.get("matchInfo") or {}
+    state = str(info.get("state") or "").casefold()
+    status = str(info.get("status") or "").casefold()
+    return state in {"complete", "completed", "finished", "abandoned"} or any(
+        phrase in status for phrase in (" won ", " won by", "match tied", "match drawn", "no result", "abandoned", "completed", "finished")
+    )
+
+
 def fetch_cricbuzz_live_and_scorecard(api_key: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
-    """On manual run fetch live list immediately, then one priority match scorecard."""
+    """On manual run archive the highest-profile match completed today in India."""
     if not api_key:
         raise RuntimeError("RAPIDAPI_KEY is missing; manual Cricbuzz publishing cannot continue.")
+    # Recent endpoint is the source of completed matches. Live list is also checked
+    # for provider consistency, but an in-progress match is never archived as today's result.
+    recent_payload = _rapidapi_get("/matches/v1/recent", api_key)
+    recent_matches = _flatten_cricbuzz_matches(recent_payload)
     live_payload = _rapidapi_get("/matches/v1/live", api_key)
     live_matches = _flatten_cricbuzz_matches(live_payload)
-    is_live = bool(live_matches)
-    if not live_matches:
-        # If this manual run happens just after a match ended, capture it from recent matches.
-        recent_payload = _rapidapi_get("/matches/v1/recent", api_key)
-        live_matches = _flatten_cricbuzz_matches(recent_payload)
-    if not live_matches:
-        logger.info("Cricbuzz reports no live or recently completed matches.")
-        return [], None
-    live_matches.sort(key=_match_priority, reverse=True)
-    chosen = live_matches[0]
-    if _match_priority(chosen) <= 0:
-        logger.info("No India or major-match candidate; avoiding unnecessary scorecard request.")
-        return live_matches, None
-    match_id = str((chosen.get("matchInfo") or {}).get("matchId") or "")
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    candidates = [
+        match for match in recent_matches
+        if _is_completed_cricbuzz_match(match) and _cricbuzz_match_date(match) == today
+    ]
+    candidates.sort(key=_match_priority, reverse=True)
+    logger.info(
+        "Cricbuzz completed-today filter: %d/%d recent matches qualify for %s (India time).",
+        len(candidates), len(recent_matches), today.isoformat(),
+    )
+    if not candidates:
+        logger.info("No completed famous match found in Cricbuzz recent list for today; no scoreboard archived.")
+        return recent_matches + live_matches, None
+    chosen = candidates[0]
+    priority = _match_priority(chosen)
+    if priority < 35:
+        logger.info("Today's completed matches contain no India or major international/tournament fixture; skipping archive.")
+        return candidates, None
+    info = chosen.get("matchInfo") or {}
+    match_id = str(info.get("matchId") or "")
     if not match_id:
-        return live_matches, None
+        logger.warning("Today's selected Cricbuzz match has no matchId; cannot fetch scorecard.")
+        return candidates, None
     scorecard = _rapidapi_get(f"/mcenter/v1/{match_id}/scard", api_key)
+    if not scorecard:
+        raise RuntimeError(f"Cricbuzz returned an empty scorecard for today's completed match {match_id}.")
     record = {
         "match_id": match_id,
         "captured_at": datetime.now(timezone.utc).isoformat(),
-        "match_state": "live" if is_live else "recent_or_completed",
+        "match_state": "completed_today",
+        "match_date_india": today.isoformat(),
+        "match_priority": priority,
         "match": chosen,
-        "candidate_matches": live_matches[:10],
+        "candidate_matches": candidates[:10],
         "scorecard": scorecard,
         "source": "Cricbuzz via RapidAPI",
     }
-    logger.info("Cricbuzz fetched %s match list and scorecard for match %s", record["match_state"], match_id)
-    return live_matches, record
+    logger.info("Cricbuzz fetched today's completed famous match scorecard: %s (match %s).", info.get("matchDesc") or info.get("seriesName") or "Cricket match", match_id)
+    return candidates, record
 
 
 def archive_match_json(record: dict[str, Any]) -> bool:
@@ -1747,22 +1795,16 @@ def main() -> int:
             return 0
         logger.info("Google News mode selected %d candidate(s), category=%s.", len(targets), targets[0]["category"])
     else:
-        # Manual path: fetch CricAPI + Cricbuzz now; do not depend on a Google News headline.
+        # Manual path: Cricbuzz recent is authoritative for completed-today scoreboards.
+        # CricAPI is supplementary context only; it must not block today's completed match lookup.
         cricapi_matches = fetch_cricapi_matches(os.environ.get("CRICKET_API_KEY", "").strip())
         cricapi_status = summarize_cricapi_matches(cricapi_matches)
         logger.info(
-            "CricAPI pre-check: live=%d, recent=%d, upcoming=%d, unknown=%d.",
+            "CricAPI context: live=%d, recent=%d, upcoming=%d, unknown=%d; checking Cricbuzz completed-today list.",
             len(cricapi_status["live"]), len(cricapi_status["recent"]),
             len(cricapi_status["upcoming"]), len(cricapi_status["unknown"]),
         )
-        # Upcoming fixtures are reported for visibility but do not trigger Cricbuzz.
-        if not cricapi_status["live"] and not cricapi_status["recent"]:
-            logger.info(
-                "CricAPI found no live or recently completed match; upcoming fixtures do not trigger Cricbuzz. "
-                "Cricbuzz API was not called and no match article was created."
-            )
-            return 0
-        logger.info("CricAPI confirms live/recent match activity; starting Cricbuzz lookup.")
+        logger.info("Manual Cricbuzz mode: selecting today's completed famous match using India-local date.")
         cricbuzz_matches, match_record = fetch_cricbuzz_live_and_scorecard(
             os.environ.get("RAPIDAPI_KEY", "").strip()
         )

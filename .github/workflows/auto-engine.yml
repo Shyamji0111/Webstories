@@ -8,9 +8,10 @@ on:
       run_mode:
         description: 'Choose Google News or Cricbuzz match publishing'
         required: true
-        default: 'CRICBUZZ'
+        default: 'GOOGLE_NEWS'
         type: choice
         options:
+          - GOOGLE_NEWS
           - CRICBUZZ
       post_language:
         description: 'Language mode (HINDI, ENGLISH, or BOTH)'

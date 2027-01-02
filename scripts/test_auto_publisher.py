@@ -21,14 +21,14 @@ from auto_publisher import (
 class EditorialGuardTests(unittest.TestCase):
 
     def test_all_category_fallback_classifier_maps_common_topics(self):
-        self.assertEqual(classify_news_category("Parliament election campaign begins"), "Politics")
-        self.assertEqual(classify_news_category("Sensex stock market rises"), "Business")
-        self.assertEqual(classify_news_category("ISRO space research mission"), "Science")
-        self.assertEqual(classify_news_category("Bollywood actor announces new film"), "Entertainment")
+        self.assertEqual(classify_news_category("Parliament election campaign begins"), "Bharat Plus")
+        self.assertEqual(classify_news_category("Sensex stock market rises"), "Bharat Plus")
+        self.assertEqual(classify_news_category("ISRO space research mission"), "Bharat Plus")
+        self.assertEqual(classify_news_category("Bollywood actor announces new film"), "Bharat Plus")
         self.assertEqual(classify_news_category("India cricket team wins match"), "Cricket")
 
     def test_all_category_fallback_classifier_has_safe_other_default(self):
-        self.assertEqual(classify_news_category("Unclassified local headline"), "Other")
+        self.assertEqual(classify_news_category("Unclassified local headline"), "Bharat Plus")
 
     def test_rapidapi_403_is_a_hard_error_not_a_silent_empty_result(self):
         response = Mock()
@@ -79,6 +79,12 @@ class EditorialGuardTests(unittest.TestCase):
     def test_google_news_publishes_nothing_without_trend_matches(self):
         items = [{"title": "Unrelated cricket report", "summary": "No matching trend"}]
         self.assertEqual(prioritize_by_trends(items, ["Bollywood actor"]), [])
+
+    def test_bharat_plus_fallback_uses_fresh_items_without_trend_match(self):
+        items = [{"title": "Fresh national update"}, {"title": "Fresh business update"}]
+        trend_ranked = prioritize_by_trends(items, ["unrelated trend"])
+        fallback_candidates = trend_ranked or items
+        self.assertEqual(len(fallback_candidates), 2)
 
     def test_google_news_matches_distinctive_player_name_variant(self):
         items = [

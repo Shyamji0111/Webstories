@@ -774,19 +774,46 @@ def collect_live_high_volume_keywords(
         "news_grounding": news_grounding,
     }
 
+def _trend_words(value: str) -> set[str]:
+    """Normalize meaningful words for conservative headline/trend matching."""
+    ignored = {
+        "the", "and", "for", "with", "from", "into", "over", "after", "before",
+        "latest", "news", "update", "updates", "live", "today", "india", "cricket",
+        "match", "matches", "team", "teams", "vs", "versus", "2027", "2026",
+    }
+    words = re.findall(r"[a-z0-9]+", (value or "").casefold())
+    return {word for word in words if len(word) >= 3 and word not in ignored}
+
+
 def prioritize_by_trends(items: list[dict[str, str]], trends: list[str]) -> list[dict[str, str]]:
+    """Rank headlines by exact trend phrases or meaningful token overlap."""
     if not trends or not items:
         return []
-    trend_tokens = [re.sub(r"\s+", " ", t).strip().casefold() for t in trends if len(t.strip()) >= 3]
+    trend_sets = [
+        (re.sub(r"\\s+", " ", trend).strip().casefold(), _trend_words(trend))
+        for trend in trends if len(trend.strip()) >= 3
+    ]
 
     def _score(item: dict[str, str]) -> int:
         haystack = f"{item.get('title', '')} {item.get('summary', '')}".casefold()
-        return sum(1 for tok in trend_tokens if tok and tok in haystack)
+        item_words = _trend_words(haystack)
+        score = 0
+        for phrase, words in trend_sets:
+            if phrase and phrase in haystack:
+                score += 3 + len(words)
+                continue
+            overlap = words & item_words
+            if len(overlap) >= 2:
+                score += 2 * len(overlap)
+            elif len(overlap) == 1:
+                token = next(iter(overlap))
+                if len(token) >= 6:
+                    score += 1
+        return score
 
-    # The scheduled publisher is a trending-news publisher, not a general RSS
-    # rewriter. Never publish a headline solely because it appeared in Google News.
-    matched = [item for item in items if _score(item) > 0]
-    return sorted(matched, key=_score, reverse=True)
+    scored = [(item, _score(item)) for item in items]
+    matched = [(item, score) for item, score in scored if score > 0]
+    return [item for item, _score_value in sorted(matched, key=lambda pair: pair[1], reverse=True)]
 
 
 def fetch_live_cricket_context(api_key: str) -> str:
@@ -1032,11 +1059,23 @@ def pick_targets_for_run(
     api_token: str,
     cricket_items: list[dict[str, str]],
 ) -> list[dict[str, str]]:
-    """Select at most one unseen cricket post per run."""
+    """Select at most one unseen cricket post and report duplicate filtering."""
+    if not cricket_items:
+        logger.info("Google News D1 duplicate check: 0 candidates, 0 duplicates, 0 new candidates.")
+        return []
+    duplicate_count = 0
+    first_new: dict[str, str] | None = None
     for item in cricket_items:
-        if not post_exists_by_hash(account_id, database_id, api_token, item["source_hash"]):
-            return [item]
-    return []
+        if post_exists_by_hash(account_id, database_id, api_token, item["source_hash"]):
+            duplicate_count += 1
+        elif first_new is None:
+            first_new = item
+    logger.info(
+        "Google News D1 duplicate check: %d trend-matched candidates, %d duplicates, %d new candidates; selecting at most one.",
+        len(cricket_items), duplicate_count, len(cricket_items) - duplicate_count,
+    )
+    return [first_new] if first_new is not None else []
+
 
 
 # ---------------------------------------------------------------------------
@@ -1642,10 +1681,15 @@ def main() -> int:
     if publish_mode == "GOOGLE_NEWS":
         # Scheduled path: Google News only. Never call CricAPI or Cricbuzz in this mode.
         fresh_news = fetch_google_news_fresh_items(max_age_minutes=60, limit=20)
-        fresh_news = prioritize_by_trends(fresh_news, trends_india)
-        targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, fresh_news)
+        logger.info("Google News diagnostic: %d fresh candidates returned (60-minute window, max 20).", len(fresh_news))
+        trend_matched_news = prioritize_by_trends(fresh_news, trends_india)
+        logger.info(
+            "Google News trend matching: %d/%d candidates matched %d India trend keywords.",
+            len(trend_matched_news), len(fresh_news), len(trends_india),
+        )
+        targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, trend_matched_news)
         if not targets:
-            logger.info("No new Google News cricket items in the one-hour window; nothing to publish.")
+            logger.info("Google News publish decision: no eligible new story. Review the fresh, trend-match and D1 duplicate counts above.")
             return 0
         logger.info("Google News mode selected %d candidate(s).", len(targets))
     else:

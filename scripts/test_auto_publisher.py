@@ -78,7 +78,7 @@ class EditorialGuardTests(unittest.TestCase):
 
     def test_google_news_does_not_match_common_single_word(self):
         items = [{"title": "Australia prepare for cricket series", "summary": "Squad update"}]
-        self.assertEqual(prioritize_by_trends(items, ["Australia cricket"])[0]["title"], "Australia prepare for cricket series")
+        self.assertEqual(prioritize_by_trends(items, ["Australia cricket"]), [])
 
     def test_google_news_matches_two_meaningful_trend_tokens(self):
         items = [{"title": "Australia announce squad for Border-Gavaskar series", "summary": "Team selection"}]

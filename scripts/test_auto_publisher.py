@@ -8,6 +8,7 @@ from auto_publisher import (
     normalize_slides,
     validate_article_language,
     classify_cricapi_match,
+    classify_news_category,
     summarize_cricapi_matches,
     prioritize_by_trends,
     is_expired_match_archive,
@@ -18,6 +19,17 @@ from auto_publisher import (
 
 
 class EditorialGuardTests(unittest.TestCase):
+
+    def test_all_category_fallback_classifier_maps_common_topics(self):
+        self.assertEqual(classify_news_category("Parliament election campaign begins"), "Politics")
+        self.assertEqual(classify_news_category("Sensex stock market rises"), "Business")
+        self.assertEqual(classify_news_category("ISRO space research mission"), "Science")
+        self.assertEqual(classify_news_category("Bollywood actor announces new film"), "Entertainment")
+        self.assertEqual(classify_news_category("India cricket team wins match"), "Cricket")
+
+    def test_all_category_fallback_classifier_has_safe_other_default(self):
+        self.assertEqual(classify_news_category("Unclassified local headline"), "Other")
+
     def test_rapidapi_403_is_a_hard_error_not_a_silent_empty_result(self):
         response = Mock()
         response.status_code = 403

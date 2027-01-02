@@ -1182,7 +1182,8 @@ POST_LANGUAGE Mode: {mode}
 
 Return ONLY a single valid JSON object with these EXACT keys:
 - "slug": Short SEO-friendly English lowercase slug with hyphens (ASCII letters/numbers only, max 65 chars).
-- "image_keywords": Array of EXACTLY 3 distinct English photo search queries (2-4 words each, no brand trademarks) suitable for an AI-generated editorial illustration.
+- "image_prompts": Array of EXACTLY 4 detailed, distinct English image-generation prompts, in this order: one landscape cover, then three vertical story images. Each prompt must describe a concrete scene that directly visualizes THIS source headline and summary, not a generic category illustration. Include the main subject, specific action or moment, setting, relevant objects, composition, camera angle, lighting, and mood. Keep each prompt around 45-90 words. Use only facts and visual details supported by the source. When the source does not identify a precise location, person, object, or event detail, use a neutral plausible editorial reconstruction and do not imply it is an actual documentary photograph of a real event. No text, typography, logos, jersey numbers, watermarks, split panels, collages, or repeated scene. Cover prompt: landscape 16:9 with a strong focal subject and clear negative space. Story prompts: vertical 9:16, each a different visual moment/aspect of the SAME event, with subject positioned safely inside the frame.
+- "image_keywords": Array of EXACTLY 3 short English subject keywords for accessibility/metadata only; these are NOT image prompts.
 - "image_subject": One JSON object with keys "player_name", "jersey_number", "team", "role", and "action". Use the main player only when clearly identified by the source. "jersey_number" must be a verified number explicitly supported by the supplied source; otherwise null. Never guess a jersey number. Use null for unknown player/team/number, and concise strings for role/action.
 - "title_hi": Accurate, natural Hindi headline (ideally under 70 characters; never over 90) or null.
 - "content_hi": Reader-first Hindi HTML article, approximately 180-350 words when supported by the source, using ONLY these tags: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <details>, <summary>.
@@ -1409,21 +1410,24 @@ def generate_content_with_gemini(
 
     mode = normalize_post_language(post_language)
     raw_keywords = parsed.get("image_keywords")
-    image_keywords: list[str] = []
-    if isinstance(raw_keywords, list):
-        image_keywords = [str(k).strip() for k in raw_keywords if str(k).strip()][:3]
-    fallback_keywords = [
-        f"{item['category']} India news editorial",
-        " ".join(item["title"].split()[:4]) + " editorial",
-        f"{item['category']} photography",
-    ]
+    image_keywords = (
+        [str(k).strip()[:100] for k in raw_keywords if str(k).strip()][:3]
+        if isinstance(raw_keywords, list) else []
+    )
     while len(image_keywords) < 3:
-        candidate = fallback_keywords[len(image_keywords)]
-        if candidate not in image_keywords:
-            image_keywords.append(candidate)
-        else:
-            image_keywords.append(f"{item['category']} news scene {len(image_keywords) + 1}")
-    image_keywords = image_keywords[:3]
+        image_keywords.append(item["title"][:80])
+
+    raw_image_prompts = parsed.get("image_prompts")
+    if not isinstance(raw_image_prompts, list) or len(raw_image_prompts) != 4:
+        raise RuntimeError("Gemini must return exactly 4 story-specific image prompts.")
+    image_prompts: list[str] = []
+    for image_index, raw_prompt in enumerate(raw_image_prompts):
+        prompt_text = re.sub(r"\\s+", " ", strip_html(str(raw_prompt or ""))).strip()
+        if len(prompt_text.split()) < 25 or len(prompt_text) > 1200:
+            raise RuntimeError(f"Gemini image prompt {image_index + 1} is too short or too long.")
+        if re.search(r"\\b(?:generic news|random|unrelated|stock photo)\\b", prompt_text, re.I):
+            raise RuntimeError(f"Gemini image prompt {image_index + 1} contains a generic image instruction.") 
+        image_prompts.append(prompt_text)
 
     title_hi = strip_html(str(parsed.get("title_hi") or "")) if mode in {"HINDI", "BOTH"} else None
     content_hi = sanitize_article_html(str(parsed.get("content_hi") or "")) if mode in {"HINDI", "BOTH"} else None
@@ -1470,6 +1474,7 @@ def generate_content_with_gemini(
     return {
         "slug": slugify(str(parsed.get("slug") or item["title"])),
         "image_keywords": image_keywords,
+        "image_prompts": image_prompts,
         "image_subject": image_subject,
         "title_hi": title_hi,
         "content_hi": content_hi,
@@ -1837,18 +1842,19 @@ def main() -> int:
             if generated is None:
                 raise RuntimeError(f"Gemini failed to create a valid story after retry: {generation_error}")
             image_title = generated["title_hi"] or generated["title_en"] or item["title"]
+            image_prompts = generated["image_prompts"]
             image_assets = [
                 generate_workers_ai_image(
                     cf_account_id, cf_api_token, image_title, item["category"],
-                    "Landscape 16:9 editorial cover photograph, 1200x675. " + generated["image_keywords"][0],
+                    "LANDSCAPE COVER (16:9, 1200x675). Create this exact source-matched editorial scene: " + image_prompts[0],
                     width=1200, height=675, image_subject=generated.get("image_subject"),
                 )
             ]
-            for story_index, story_keyword in enumerate(generated["image_keywords"][:3], start=1):
+            for story_index, story_prompt in enumerate(image_prompts[1:4], start=1):
                 image_assets.append(
                     generate_workers_ai_image(
                         cf_account_id, cf_api_token, image_title, item["category"],
-                        f"Distinct vertical 9:16 Google Web Story editorial photograph, image {story_index} of 3, no text, visually different scene. {story_keyword}",
+                        f"VERTICAL WEB STORY IMAGE {story_index} (9:16, 720x1280). Create this distinct source-matched scene: {story_prompt}",
                         width=720, height=1280, image_subject=generated.get("image_subject"),
                     )
                 )

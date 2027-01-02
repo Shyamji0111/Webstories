@@ -1641,11 +1641,11 @@ def main() -> int:
 
     if publish_mode == "GOOGLE_NEWS":
         # Scheduled path: Google News only. Never call CricAPI or Cricbuzz in this mode.
-        fresh_news = fetch_google_news_fresh_items(max_age_minutes=120, limit=20)
+        fresh_news = fetch_google_news_fresh_items(max_age_minutes=60, limit=20)
         fresh_news = prioritize_by_trends(fresh_news, trends_india)
         targets = pick_targets_for_run(cf_account_id, cf_db_id, cf_api_token, fresh_news)
         if not targets:
-            logger.info("No new Google News cricket items in the two-hour window; nothing to publish.")
+            logger.info("No new Google News cricket items in the one-hour window; nothing to publish.")
             return 0
         logger.info("Google News mode selected %d candidate(s).", len(targets))
     else:

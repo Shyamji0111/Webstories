@@ -68,6 +68,23 @@ class EditorialGuardTests(unittest.TestCase):
         items = [{"title": "Unrelated cricket report", "summary": "No matching trend"}]
         self.assertEqual(prioritize_by_trends(items, ["Bollywood actor"]), [])
 
+    def test_google_news_matches_distinctive_player_name_variant(self):
+        items = [
+            {"title": "Kohli returns to training ahead of the series", "summary": "Cricket update"},
+            {"title": "Domestic cricket fixture announced", "summary": "India cricket news"},
+        ]
+        selected = prioritize_by_trends(items, ["Virat Kohli"])
+        self.assertEqual([item["title"] for item in selected], ["Kohli returns to training ahead of the series"])
+
+    def test_google_news_matches_two_meaningful_trend_tokens(self):
+        items = [{"title": "Australia announce squad for Border-Gavaskar series", "summary": "Team selection"}]
+        selected = prioritize_by_trends(items, ["Australia squad announcement"])
+        self.assertEqual(len(selected), 1)
+
+    def test_google_news_does_not_match_generic_words_alone(self):
+        items = [{"title": "India cricket match latest update", "summary": "Teams prepare"}]
+        self.assertEqual(prioritize_by_trends(items, ["India cricket latest"]), [])
+
     def test_match_archive_expires_only_after_30_days(self):
         now = __import__("datetime").datetime(2027, 1, 1, tzinfo=__import__("datetime").timezone.utc)
         self.assertTrue(is_expired_match_archive("2026-11-30T00:00:00Z", now=now))

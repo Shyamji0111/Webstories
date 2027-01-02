@@ -15,6 +15,7 @@ from auto_publisher import (
     build_gemini_prompt,
     summarize_cricapi_matches,
     prioritize_by_trends,
+    pick_targets_for_run,
     is_expired_match_archive,
     _encode_webp,
     _rapidapi_get,
@@ -110,6 +111,25 @@ class EditorialGuardTests(unittest.TestCase):
         trend_ranked = prioritize_by_trends(items, ["unrelated trend"])
         fallback_candidates = trend_ranked or items
         self.assertEqual(len(fallback_candidates), 2)
+
+    def test_candidate_queue_keeps_multiple_fresh_items_for_retry_after_bad_draft(self):
+        items = [
+            {"title": "First story", "source_hash": "one"},
+            {"title": "Second story", "source_hash": "two"},
+            {"title": "Third story", "source_hash": "three"},
+        ]
+        with patch("auto_publisher.post_exists_by_hash", side_effect=[False, False, False]):
+            selected = pick_targets_for_run("a", "d", "t", items, max_candidates=2)
+        self.assertEqual([item["title"] for item in selected], ["First story", "Second story"])
+
+    def test_candidate_queue_skips_existing_duplicates_and_keeps_next_story(self):
+        items = [
+            {"title": "Already published", "source_hash": "old"},
+            {"title": "Fresh story", "source_hash": "new"},
+        ]
+        with patch("auto_publisher.post_exists_by_hash", side_effect=[True, False]):
+            selected = pick_targets_for_run("a", "d", "t", items, max_candidates=5)
+        self.assertEqual([item["title"] for item in selected], ["Fresh story"])
 
     def test_google_news_matches_distinctive_player_name_variant(self):
         items = [

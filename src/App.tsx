@@ -144,7 +144,7 @@ export default function App() {
                       : 'border-transparent text-stone-600 hover:text-stone-900'
                   }`}
                 >
-                  {lang === 'hi' ? CATEGORY_LABELS_HI[cat] : cat}
+                  {lang === 'hi' ? CATEGORY_LABELS_HI[cat] : CATEGORY_LABELS_EN[cat]}
                 </button>
               );
             })}

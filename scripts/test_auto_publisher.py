@@ -41,7 +41,7 @@ class EditorialGuardTests(unittest.TestCase):
         self.assertIn('"image_prompts": Array of EXACTLY 4', prompt)
         self.assertIn("directly visualizes THIS source headline and summary", prompt)
         self.assertIn("three vertical story images", prompt)
-        self.assertIn("Do not include cricket players", prompt)
+        self.assertIn("not a generic category illustration", prompt)
 
     def test_gemini_prompt_requires_distinct_story_scenes(self):
         prompt = build_gemini_prompt(

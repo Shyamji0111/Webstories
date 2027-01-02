@@ -107,11 +107,9 @@ class EditorialGuardTests(unittest.TestCase):
         items = [{"title": "Unrelated cricket report", "summary": "No matching trend"}]
         self.assertEqual(prioritize_by_trends(items, ["Bollywood actor"]), [])
 
-    def test_bharat_plus_fallback_uses_fresh_items_without_trend_match(self):
-        items = [{"title": "Fresh national update"}, {"title": "Fresh business update"}]
-        trend_ranked = prioritize_by_trends(items, ["unrelated trend"])
-        fallback_candidates = trend_ranked or items
-        self.assertEqual(len(fallback_candidates), 2)
+    def test_google_news_never_uses_non_cricket_fallback(self):
+        items = [{"title": "Fresh football update", "category": "Bharat Plus"}]
+        self.assertEqual(prioritize_by_trends(items, ["unrelated trend"]), [])
 
     def test_candidate_queue_keeps_multiple_fresh_items_for_retry_after_bad_draft(self):
         items = [

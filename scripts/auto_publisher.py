@@ -1422,11 +1422,11 @@ def generate_content_with_gemini(
         raise RuntimeError("Gemini must return exactly 4 story-specific image prompts.")
     image_prompts: list[str] = []
     for image_index, raw_prompt in enumerate(raw_image_prompts):
-        prompt_text = re.sub(r"\\s+", " ", strip_html(str(raw_prompt or ""))).strip()
-        if len(prompt_text.split()) < 25 or len(prompt_text) > 1200:
+        prompt_text = re.sub(r"\s+", " ", strip_html(str(raw_prompt or "")).strip()
+        if len(prompt_text.split()) < 35 or len(prompt_text) > 1200:
             raise RuntimeError(f"Gemini image prompt {image_index + 1} is too short or too long.")
-        if re.search(r"\\b(?:generic news|random|unrelated|stock photo)\\b", prompt_text, re.I):
-            raise RuntimeError(f"Gemini image prompt {image_index + 1} contains a generic image instruction.") 
+        if re.search(r"\b(?:generic news|random|unrelated|stock photo)\b", prompt_text, re.I):
+            raise RuntimeError(f"Gemini image prompt {image_index + 1} contains a generic image instruction.")
         image_prompts.append(prompt_text)
 
     title_hi = strip_html(str(parsed.get("title_hi") or "")) if mode in {"HINDI", "BOTH"} else None

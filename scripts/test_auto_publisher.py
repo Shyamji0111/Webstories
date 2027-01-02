@@ -9,6 +9,9 @@ from auto_publisher import (
     validate_article_language,
     classify_cricapi_match,
     classify_news_category,
+    _cricbuzz_match_date,
+    _is_completed_cricbuzz_match,
+    _match_priority,
     build_gemini_prompt,
     summarize_cricapi_matches,
     prioritize_by_trends,
@@ -150,6 +153,21 @@ class EditorialGuardTests(unittest.TestCase):
         self.assertEqual((encoded["width"], encoded["height"]), (720, 1280))
         self.assertLessEqual(len(encoded["data"]), 100 * 1024)
         self.assertTrue(encoded["data"].startswith(b"RIFF"))
+
+    def test_cricbuzz_match_date_uses_india_local_date_from_epoch_milliseconds(self):
+        # 2027-01-03 00:15 IST = 2027-01-02 18:45 UTC
+        match = {"matchInfo": {"startDate": 1798915500000}}
+        self.assertEqual(_cricbuzz_match_date(match).isoformat(), "2027-01-03")
+
+    def test_cricbuzz_completed_match_requires_completed_state_or_result(self):
+        self.assertTrue(_is_completed_cricbuzz_match({"matchInfo": {"state": "Complete"}}))
+        self.assertTrue(_is_completed_cricbuzz_match({"matchInfo": {"status": "India won by 6 wickets"}}))
+        self.assertFalse(_is_completed_cricbuzz_match({"matchInfo": {"state": "In Progress", "status": "India need 20 runs"}}))
+
+    def test_cricbuzz_priority_prefers_india_and_major_tournaments(self):
+        india = {"matchInfo": {"team1": {"teamName": "India"}, "team2": {"teamName": "Australia"}, "seriesName": "Bilateral T20I"}}
+        club = {"matchInfo": {"team1": {"teamName": "Local XI"}, "team2": {"teamName": "Club XI"}, "seriesName": "Club League"}}
+        self.assertGreater(_match_priority(india), _match_priority(club))
 
     def test_cricapi_classifies_live_match_from_flags(self):
         self.assertEqual(classify_cricapi_match({"matchStarted": True, "matchEnded": False}), "live")

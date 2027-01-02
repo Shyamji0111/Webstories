@@ -790,9 +790,18 @@ def prioritize_by_trends(items: list[dict[str, str]], trends: list[str]) -> list
     if not trends or not items:
         return []
     trend_sets = [
-        (re.sub(r"\\s+", " ", trend).strip().casefold(), _trend_words(trend))
+        (re.sub(r"\s+", " ", trend).strip().casefold(), _trend_words(trend))
         for trend in trends if len(trend.strip()) >= 3
     ]
+    # Distinctive cricket-player names can trend as a full name while headlines
+    # use only the surname/short form. Keep this allowlist narrow to avoid
+    # matching generic cricket vocabulary on a single word.
+    distinctive_player_tokens = {
+        "kohli", "rohit", "dhoni", "bumrah", "jadeja", "shami", "siraj",
+        "hardik", "gill", "pant", "rahul", "surya", "suryakumar", "ashwin",
+        "warner", "smith", "root", "stokes", "buttler", "babar", "shaheen",
+        "shakib", "rashid", "maxwell", "starc", "cummins", "head",
+    }
 
     def _score(item: dict[str, str]) -> int:
         haystack = f"{item.get('title', '')} {item.get('summary', '')}".casefold()
@@ -807,8 +816,8 @@ def prioritize_by_trends(items: list[dict[str, str]], trends: list[str]) -> list
                 score += 2 * len(overlap)
             elif len(overlap) == 1:
                 token = next(iter(overlap))
-                if len(token) >= 6:
-                    score += 1
+                if token in distinctive_player_tokens:
+                    score += 3
         return score
 
     scored = [(item, _score(item)) for item in items]
@@ -1680,8 +1689,8 @@ def main() -> int:
 
     if publish_mode == "GOOGLE_NEWS":
         # Scheduled path: Google News only. Never call CricAPI or Cricbuzz in this mode.
-        fresh_news = fetch_google_news_fresh_items(max_age_minutes=60, limit=20)
-        logger.info("Google News diagnostic: %d fresh candidates returned (60-minute window, max 20).", len(fresh_news))
+        fresh_news = fetch_google_news_fresh_items(max_age_minutes=15, limit=30)
+        logger.info("Google News diagnostic: %d fresh candidates returned (15-minute window, max 30).", len(fresh_news))
         trend_matched_news = prioritize_by_trends(fresh_news, trends_india)
         logger.info(
             "Google News trend matching: %d/%d candidates matched %d India trend keywords.",
